@@ -80,7 +80,7 @@ export class WarsawWorld {
     const pragaColors = [0xd4b59a, 0xc8a48c, 0xb8b2a6, 0x8ea3b0, 0xd8c3aa];
     for (let z = -190; z <= 220; z += 36) {
       if (Math.abs(z - BRIDGE.z) < 28) continue;
-      const h = 16 + ((Math.abs(z * 13) % 24));
+      const h = 9 + ((Math.abs(z * 13) % 10));
       addBox(
         this.scene,
         20,
@@ -471,6 +471,7 @@ export class WarsawWorld {
       const face = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 5.2), clockMat);
       face.position.set(cx, cy, cz);
       face.rotation.y = ry;
+      face.scale.y = 1 / 0.52; // keep clock faces perfectly circular after tower height scaling!
       g.add(face);
     }
 
@@ -482,11 +483,14 @@ export class WarsawWorld {
 
     // Blinking red aviation beacon at very top!
     this.beaconMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1.4, 1.4, 1.4),
+      new THREE.BoxGeometry(1.4, 2.5, 1.4),
       new THREE.MeshBasicMaterial({ color: 0xff2222 })
     );
     this.beaconMesh.position.set(0, 103.5, 0);
     g.add(this.beaconMesh);
+
+    // Smashy-Road-friendly proportion: keeps PKiN tall & unmistakable without obscuring gameplay!
+    g.scale.set(1, 0.52, 1);
 
     this.scene.add(g);
 
@@ -513,10 +517,10 @@ export class WarsawWorld {
 
     // Cylindrical glass pavilion wall with geometric curtain-wall texture
     const glass = new THREE.Mesh(
-      new THREE.CylinderGeometry(10.6, 10.6, 8.5, 24),
+      new THREE.CylinderGeometry(10.6, 10.6, 5.4, 24),
       getRotundaGlassMaterial()
     );
-    glass.position.y = 5.8;
+    glass.position.y = 4.2;
     glass.castShadow = true;
     g.add(glass);
 
@@ -524,20 +528,20 @@ export class WarsawWorld {
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2;
       const rib = new THREE.Mesh(
-        new THREE.BoxGeometry(0.42, 8.8, 0.55),
+        new THREE.BoxGeometry(0.42, 5.6, 0.55),
         stdMat(0x2a363b)
       );
-      rib.position.set(Math.sin(a) * 10.75, 5.8, Math.cos(a) * 10.75);
+      rib.position.set(Math.sin(a) * 10.75, 4.2, Math.cos(a) * 10.75);
       rib.rotation.y = a;
       g.add(rib);
     }
 
     // Iconic corrugated dark-teal/silver crown roof
     const crown = new THREE.Mesh(
-      new THREE.CylinderGeometry(11.4, 11.4, 2.2, 24),
+      new THREE.CylinderGeometry(11.4, 11.4, 1.8, 24),
       stdMat(COLORS.rotundaRoof, { roughness: 0.45, metalness: 0.4 })
     );
-    crown.position.y = 11.0;
+    crown.position.y = 7.7;
     crown.castShadow = true;
     g.add(crown);
 
@@ -545,10 +549,10 @@ export class WarsawWorld {
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
       const fin = new THREE.Mesh(
-        new THREE.BoxGeometry(0.85, 2.6, 0.45),
+        new THREE.BoxGeometry(0.85, 2.1, 0.45),
         stdMat(0x889ea1)
       );
-      fin.position.set(Math.sin(a) * 11.55, 11.15, Math.cos(a) * 11.55);
+      fin.position.set(Math.sin(a) * 11.55, 7.8, Math.cos(a) * 11.55);
       fin.rotation.y = a;
       g.add(fin);
     }
@@ -560,10 +564,10 @@ export class WarsawWorld {
       font: '900 30px system-ui, sans-serif',
     });
     const sign = new THREE.Mesh(
-      new THREE.BoxGeometry(10.5, 2.1, 0.4),
+      new THREE.BoxGeometry(10.5, 2.0, 0.4),
       new THREE.MeshBasicMaterial({ map: pkoTex })
     );
-    sign.position.set(-7.6, 12.6, 7.6);
+    sign.position.set(-7.6, 9.2, 7.6);
     sign.rotation.y = -Math.PI / 4;
     g.add(sign);
 
@@ -602,19 +606,19 @@ export class WarsawWorld {
     g.position.set(dx, 0, dz);
 
     // Glass hall body with glowing modern curtain-wall texture
-    addBox(g, 28, 10.5, 32, 0, 5.25, 0, getGlassTowerMaterial(0x5288a3, 2, 1));
+    addBox(g, 28, 6.8, 32, 0, 3.4, 0, getGlassTowerMaterial(0x5288a3, 2, 1));
     // Warm entrance canopy apron facing Al. Jerozolimskie
-    addBox(g, 20, 0.8, 3.6, 0, 4.4, 17.5, 0x3b3835);
-    addBox(g, 14, 4.0, 0.4, 0, 2.0, 16.2, stdMat(0xffe19c, { emissive: 0xffb74d, emissiveIntensity: 0.35 }), { castShadow: false });
+    addBox(g, 20, 0.7, 3.6, 0, 3.4, 17.5, 0x3b3835);
+    addBox(g, 14, 3.2, 0.4, 0, 1.6, 16.2, stdMat(0xffe19c, { emissive: 0xffb74d, emissiveIntensity: 0.35 }), { castShadow: false });
     // Structural dark vertical fins
     for (let z = -14; z <= 14; z += 5.6) {
-      addBox(g, 29, 10.8, 0.85, 0, 5.4, z, 0x3b3835);
+      addBox(g, 29, 7.0, 0.85, 0, 3.5, z, 0x3b3835);
     }
     // Iconic wide flat cantilevered dark overhanging roof + skylight ribs!
-    addBox(g, 33, 2.6, 37, 0, 11.4, 0, 0x3c3a37);
-    addBox(g, 33.4, 0.6, 37.4, 0, 12.9, 0, 0x7a7670);
+    addBox(g, 33, 1.8, 37, 0, 7.5, 0, 0x3c3a37);
+    addBox(g, 33.4, 0.5, 37.4, 0, 8.6, 0, 0x7a7670);
     for (let x = -11; x <= 11; x += 5.5) {
-      addBox(g, 1.4, 0.8, 32, x, 13.4, 0, 0x89c4d8, { castShadow: false });
+      addBox(g, 1.4, 0.7, 32, x, 9.0, 0, 0x89c4d8, { castShadow: false });
     }
 
     // Glowing DWORZEC CENTRALNY roof signs
@@ -624,8 +628,8 @@ export class WarsawWorld {
       font: '900 40px system-ui, sans-serif',
     });
     const dwMat = new THREE.MeshBasicMaterial({ map: dwTex });
-    addBox(g, 22, 2.8, 0.5, 0, 14.3, 17.6, dwMat, { castShadow: false });
-    addBox(g, 0.5, 2.8, 22, 15.8, 14.3, 0, dwMat, { castShadow: false });
+    addBox(g, 22, 2.6, 0.5, 0, 10.0, 17.6, dwMat, { castShadow: false });
+    addBox(g, 0.5, 2.6, 22, 15.8, 10.0, 0, dwMat, { castShadow: false });
 
     this.scene.add(g);
     this.addAABB(dx, dz, 31, 35, 'dworzec');
@@ -639,34 +643,33 @@ export class WarsawWorld {
     g.position.set(zx, 0, zz);
 
     // Solid base mall block with glowing arcade storefronts
-    addBox(g, 28, 11, 32, 0, 5.5, 0, getGlassTowerMaterial(0x6e8594, 2, 1));
-    addBox(g, 28.4, 4.4, 32.4, 0, 2.2, 0, getShopArcadeMaterial(0x3a4a57, 2), { castShadow: false });
+    addBox(g, 28, 6.8, 32, 0, 3.4, 0, getGlassTowerMaterial(0x6e8594, 2, 1));
+    addBox(g, 28.4, 3.6, 32.4, 0, 1.8, 0, getShopArcadeMaterial(0x3a4a57, 2), { castShadow: false });
 
     // Iconic undulating wavy glass dome bubbles with silver geodesic rib grid
     const domeMat = getGlassTowerMaterial(0x7dd3eb, 2, 1);
-    const ribMat = stdMat(0xdce5eb, { roughness: 0.35, metalness: 0.65 });
     const domes = [
-      [-6, 12.5, -7, 7.5],
-      [6, 14.2, -5, 8.2],
-      [-5, 13.8, 7, 7.8],
-      [6, 12.2, 8, 6.8],
-      [0, 16.5, 0, 8.8],
+      [-6, 9.2, -7, 7.5],
+      [6, 10.2, -5, 8.2],
+      [-5, 9.8, 7, 7.8],
+      [6, 9.0, 8, 6.8],
+      [0, 11.4, 0, 8.8],
     ];
     for (const [bx, by, bz, r] of domes) {
       const dome = new THREE.Mesh(
         new THREE.SphereGeometry(r, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
         domeMat
       );
-      dome.position.set(bx, by - 4.2, bz);
-      dome.scale.set(1, 0.65, 1);
+      dome.position.set(bx, by - 4.4, bz);
+      dome.scale.set(1, 0.52, 1);
       dome.castShadow = true;
       g.add(dome);
       const wire = new THREE.Mesh(
         new THREE.SphereGeometry(r + 0.14, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
         new THREE.MeshBasicMaterial({ color: 0xe6eff5, wireframe: true, transparent: true, opacity: 0.45 })
       );
-      wire.position.set(bx, by - 4.2, bz);
-      wire.scale.set(1, 0.65, 1);
+      wire.position.set(bx, by - 4.4, bz);
+      wire.scale.set(1, 0.52, 1);
       g.add(wire);
     }
 
@@ -677,7 +680,7 @@ export class WarsawWorld {
       font: '900 38px system-ui, sans-serif',
     });
     const ztMat = new THREE.MeshBasicMaterial({ map: ztTex });
-    addBox(g, 16, 2.5, 0.45, 0, 10.6, 16.4, ztMat, { castShadow: false });
+    addBox(g, 16, 2.3, 0.45, 0, 7.2, 16.4, ztMat, { castShadow: false });
 
     this.scene.add(g);
     this.addAABB(zx, zz, 29, 33, 'zlote_tarasy');
@@ -690,23 +693,23 @@ export class WarsawWorld {
     const g = new THREE.Group();
     g.position.set(nx, 0, nz);
 
-    // Podium with illuminated hotel lobby arcade
-    addBox(g, 24, 5.5, 20, 0, 2.75, 0, getShopArcadeMaterial(0x2d484d, 2));
-    // Tall slender horizontal-striped slab with crisp teal/white texture
-    addBox(g, 16.5, 44.5, 28, 0, 27.7, 0, getNovotelMaterial());
+    // Podium with illuminated hotel lobby arcade (lowered for crisp Smashy-Road visibility!)
+    addBox(g, 24, 3.6, 20, 0, 1.8, 0, getShopArcadeMaterial(0x2d484d, 2));
+    // Slender horizontal-striped slab with crisp teal/white texture
+    addBox(g, 16.5, 14.5, 28, 0, 10.8, 0, getNovotelMaterial());
     // Side concrete structural fins
-    addBox(g, 17.2, 45.2, 1.4, 0, 28, -14.0, 0xd8e0e3, { castShadow: false });
-    addBox(g, 17.2, 45.2, 1.4, 0, 28, 14.0, 0xd8e0e3, { castShadow: false });
+    addBox(g, 17.2, 15.0, 1.4, 0, 10.9, -14.0, 0xd8e0e3, { castShadow: false });
+    addBox(g, 17.2, 15.0, 1.4, 0, 10.9, 14.0, 0xd8e0e3, { castShadow: false });
     // Roof mechanical box + glowing NOVOTEL signs on both north & south faces
-    addBox(g, 10, 4.2, 18, 0, 52.2, 0, 0xcad3d8);
+    addBox(g, 10, 2.6, 18, 0, 19.3, 0, 0xcad3d8);
     const nvTex = createSignTexture('NOVOTEL', '#0b3556', '#ffffff', {
       width: 256,
       height: 56,
       font: '900 38px system-ui, sans-serif',
     });
     const nvMat = new THREE.MeshBasicMaterial({ map: nvTex });
-    addBox(g, 12, 3.0, 0.5, 0, 52.2, -14.3, nvMat, { castShadow: false });
-    addBox(g, 12, 3.0, 0.5, 0, 52.2, 14.3, nvMat, { castShadow: false });
+    addBox(g, 12, 2.4, 0.5, 0, 19.3, -14.3, nvMat, { castShadow: false });
+    addBox(g, 12, 2.4, 0.5, 0, 19.3, 14.3, nvMat, { castShadow: false });
 
     this.scene.add(g);
     this.addAABB(nx, nz, 24, 28, 'novotel');
@@ -761,23 +764,23 @@ export class WarsawWorld {
   }
 
   buildWolaSkyscrapers() {
-    // Sleek glass skyline between Al. Jana Pawła II (-115) and Towarowa (-178)
+    // Sleek glass skyline between Al. Jana Pawła II (-115) and Towarowa (-178) — scaled for clear gameplay sightlines!
     const towers = [
-      // Varso-inspired ultra-tall spire tower
-      { x: -146, z: 22, w: 24, d: 24, h: 92, color: 0x4f7d99, spire: 28, style: 'stepped' },
+      // Varso-inspired spire tower
+      { x: -146, z: 22, w: 24, d: 24, h: 30, color: 0x4f7d99, spire: 12, style: 'stepped' },
       // InterContinental-inspired slotted tower
-      { x: -146, z: -26, w: 26, d: 22, h: 68, color: 0x6f98ab, style: 'slot' },
+      { x: -146, z: -26, w: 26, d: 22, h: 24, color: 0x6f98ab, style: 'slot' },
       // Warsaw Financial Center / Rondo ONZ glass box
-      { x: -146, z: -64, w: 24, d: 22, h: 58, color: 0x3b6078, style: 'box' },
+      { x: -146, z: -64, w: 24, d: 22, h: 21, color: 0x3b6078, style: 'box' },
       // Modern angular tower north of Świętokrzyska
-      { x: -146, z: -124, w: 26, d: 26, h: 64, color: 0x5c8aa3, style: 'stepped' },
+      { x: -146, z: -124, w: 26, d: 26, h: 23, color: 0x5c8aa3, style: 'stepped' },
       // South Wola glass towers
-      { x: -146, z: 102, w: 24, d: 26, h: 52, color: 0x668ca1, style: 'box' },
-      { x: -146, z: 172, w: 26, d: 22, h: 42, color: 0x7b96a8, style: 'box' },
+      { x: -146, z: 102, w: 24, d: 26, h: 19, color: 0x668ca1, style: 'box' },
+      { x: -146, z: 172, w: 26, d: 22, h: 17, color: 0x7b96a8, style: 'box' },
       // Far west towers (Towarowa edge backdrop)
-      { x: -206, z: -10, w: 24, d: 34, h: 48, color: 0x547285, style: 'box' },
-      { x: -206, z: 102, w: 24, d: 32, h: 44, color: 0x7e8f9c, style: 'stepped' },
-      { x: -206, z: -124, w: 24, d: 30, h: 38, color: 0x687e8c, style: 'box' },
+      { x: -206, z: -10, w: 24, d: 34, h: 20, color: 0x547285, style: 'box' },
+      { x: -206, z: 102, w: 24, d: 32, h: 18, color: 0x7e8f9c, style: 'stepped' },
+      { x: -206, z: -124, w: 24, d: 30, h: 17, color: 0x687e8c, style: 'box' },
     ];
 
     for (const t of towers) {
@@ -805,15 +808,15 @@ export class WarsawWorld {
           addBox(g, 1.3, t.h, 1.3, fx * (t.w / 2 - 0.1), t.h / 2, fz * (t.d / 2 - 0.1), 0xdce4e8, { castShadow: false });
         }
         if (t.style === 'stepped') {
-          addBox(g, t.w * 0.72, 12, t.d * 0.72, 0, t.h + 6, 0, wallMatAlt);
-          addBox(g, t.w * 0.74, 0.8, t.d * 0.74, 0, t.h + 12.1, 0, stdMat(0x8fe8ff, { emissive: 0x4cc9f0, emissiveIntensity: 0.55 }), { castShadow: false });
+          addBox(g, t.w * 0.72, 6, t.d * 0.72, 0, t.h + 3, 0, wallMatAlt);
+          addBox(g, t.w * 0.74, 0.7, t.d * 0.74, 0, t.h + 6.1, 0, stdMat(0x8fe8ff, { emissive: 0x4cc9f0, emissiveIntensity: 0.55 }), { castShadow: false });
         } else {
           // Rooftop AC penthouse unit
-          addBox(g, t.w * 0.45, 3.2, t.d * 0.45, 0, t.h + 1.6, 0, 0x8d9aa3, { castShadow: false });
+          addBox(g, t.w * 0.45, 2.4, t.d * 0.45, 0, t.h + 1.2, 0, 0x8d9aa3, { castShadow: false });
         }
         if (t.spire) {
-          addBox(g, 1.1, t.spire, 1.1, 0, t.h + 12 + t.spire / 2, 0, 0xd8e0e6, { castShadow: false });
-          addBox(g, 1.3, 1.3, 1.3, 0, t.h + 12 + t.spire, 0, stdMat(0xff3333, { emissive: 0xff2222, emissiveIntensity: 1.4 }), { castShadow: false });
+          addBox(g, 1.0, t.spire, 1.0, 0, t.h + 6 + t.spire / 2, 0, 0xd8e0e6, { castShadow: false });
+          addBox(g, 1.3, 1.3, 1.3, 0, t.h + 6 + t.spire, 0, stdMat(0xff3333, { emissive: 0xff2222, emissiveIntensity: 1.4 }), { castShadow: false });
         }
       }
 
@@ -839,29 +842,29 @@ export class WarsawWorld {
 
     const blocks = [
       // Marszałkowska - Krucza (east of Marszałkowska, north of Rotunda)
-      { x: 38, z: -26, w: 34, d: 34, h: 24, shopIdx: 0 },
-      { x: 38, z: -66, w: 34, d: 28, h: 28, shopIdx: 1 },
-      { x: 38, z: -125, w: 34, d: 34, h: 30, shopIdx: 2 },
+      { x: 38, z: -26, w: 34, d: 34, h: 11, shopIdx: 0 },
+      { x: 38, z: -66, w: 34, d: 28, h: 12.5, shopIdx: 1 },
+      { x: 38, z: -125, w: 34, d: 34, h: 13.5, shopIdx: 2 },
       // Krucza - Nowy Świat
-      { x: 105, z: 22, w: 32, d: 36, h: 22, shopIdx: 3 },
-      { x: 105, z: -28, w: 32, d: 34, h: 20, shopIdx: 4 },
-      { x: 105, z: -68, w: 32, d: 26, h: 24, shopIdx: 5 },
-      { x: 105, z: -125, w: 32, d: 32, h: 26, shopIdx: 6 },
-      { x: 105, z: 102, w: 32, d: 36, h: 23, shopIdx: 7 },
-      { x: 105, z: 172, w: 32, d: 32, h: 21, shopIdx: 0 },
+      { x: 105, z: 22, w: 32, d: 36, h: 10.5, shopIdx: 3 },
+      { x: 105, z: -28, w: 32, d: 34, h: 9.8, shopIdx: 4 },
+      { x: 105, z: -68, w: 32, d: 26, h: 11.5, shopIdx: 5 },
+      { x: 105, z: -125, w: 32, d: 32, h: 12, shopIdx: 6 },
+      { x: 105, z: 102, w: 32, d: 36, h: 11, shopIdx: 7 },
+      { x: 105, z: 172, w: 32, d: 32, h: 10, shopIdx: 0 },
       // Nowy Świat - Bulwary Wiślane
-      { x: 165, z: 14, w: 28, d: 34, h: 19, shopIdx: 1 },
-      { x: 165, z: -34, w: 28, d: 34, h: 22, shopIdx: 3 },
-      { x: 165, z: -124, w: 28, d: 34, h: 20, shopIdx: 2 },
-      { x: 165, z: 104, w: 28, d: 34, h: 21, shopIdx: 4 },
-      { x: 165, z: 172, w: 28, d: 30, h: 18, shopIdx: 5 },
+      { x: 165, z: 14, w: 28, d: 34, h: 9.5, shopIdx: 1 },
+      { x: 165, z: -34, w: 28, d: 34, h: 10.5, shopIdx: 3 },
+      { x: 165, z: -124, w: 28, d: 34, h: 10, shopIdx: 2 },
+      { x: 165, z: 104, w: 28, d: 34, h: 10.2, shopIdx: 4 },
+      { x: 165, z: 172, w: 28, d: 30, h: 9.2, shopIdx: 5 },
       // North of Świętokrzyska (central & west)
-      { x: -36, z: -125, w: 38, d: 32, h: 32, shopIdx: 6 },
-      { x: -89, z: -125, w: 28, d: 32, h: 27, shopIdx: 7 },
-      { x: -89, z: -62, w: 28, d: 26, h: 25, shopIdx: 1 },
+      { x: -36, z: -125, w: 38, d: 32, h: 13.5, shopIdx: 6 },
+      { x: -89, z: -125, w: 28, d: 32, h: 12, shopIdx: 7 },
+      { x: -89, z: -62, w: 28, d: 26, h: 11.2, shopIdx: 1 },
       // South-west between Emilii Plater & JP2
-      { x: -89, z: 102, w: 28, d: 36, h: 24, shopIdx: 2 },
-      { x: -89, z: 172, w: 28, d: 32, h: 22, shopIdx: 0 },
+      { x: -89, z: 102, w: 28, d: 36, h: 11, shopIdx: 2 },
+      { x: -89, z: 172, w: 28, d: 32, h: 10.2, shopIdx: 0 },
     ];
 
     blocks.forEach((b, idx) => {
@@ -875,7 +878,8 @@ export class WarsawWorld {
       const kamMat = getKamienicaMaterial(wallColor, {
         seed: idx * 97 + 13,
         repeatX: Math.max(1, Math.round(b.w / 18)),
-        repeatY: Math.max(1, Math.round(b.h / 16)),
+        repeatY: 1,
+        rows: 2,
       });
       addBox(g, b.w, b.h, b.d, 0, b.h / 2, 0, kamMat);
 
@@ -893,11 +897,12 @@ export class WarsawWorld {
       addBox(g, 1.4, 2.6, 1.4, b.w * 0.24, b.h + 4.8, b.d * 0.1, 0x8f483a, { castShadow: false });
 
       // Protruding Warsaw balconies with flower boxes (pelargonie!)
-      for (let by = 9.5; by < b.h - 4; by += 7.5) {
+      const balconyY = b.h > 11.5 ? [7.4] : [7.0];
+      for (const by of balconyY) {
         for (const bx of [-b.w * 0.24, b.w * 0.24]) {
-          addBox(g, 4.6, 0.32, 1.45, bx, by, b.d / 2 + 0.65, 0xd8d0c2, { castShadow: false });
-          addBox(g, 4.6, 0.9, 0.18, bx, by + 0.55, b.d / 2 + 1.32, 0x363a40, { castShadow: false });
-          addBox(g, 2.2, 0.35, 0.4, bx, by + 0.98, b.d / 2 + 1.3, 0xd4403f, { castShadow: false });
+          addBox(g, 4.6, 0.3, 1.35, bx, by, b.d / 2 + 0.65, 0xd8d0c2, { castShadow: false });
+          addBox(g, 4.6, 0.85, 0.18, bx, by + 0.5, b.d / 2 + 1.28, 0x363a40, { castShadow: false });
+          addBox(g, 2.2, 0.35, 0.4, bx, by + 0.92, b.d / 2 + 1.26, 0xd4403f, { castShadow: false });
         }
       }
 
@@ -924,11 +929,11 @@ export class WarsawWorld {
 
   buildMDMSouth() {
     // Marszałkowska Dzielnica Mieszkaniowa (south of Rondo Dmowskiego!)
-    const mdmMat = getMDMMaterial(2, 2);
+    const mdmMat = getMDMMaterial(2, 1);
     const blocks = [
-      { x: -36, z: 102, w: 36, d: 36, h: 28 },
-      { x: -36, z: 172, w: 36, d: 32, h: 26 },
-      { x: 38, z: 172, w: 34, d: 32, h: 26 },
+      { x: -36, z: 102, w: 36, d: 36, h: 12.2 },
+      { x: -36, z: 172, w: 36, d: 32, h: 11.4 },
+      { x: 38, z: 172, w: 34, d: 32, h: 11.4 },
     ];
     for (const b of blocks) {
       const g = new THREE.Group();

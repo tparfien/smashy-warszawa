@@ -355,20 +355,20 @@ export class SmashyWarszawaGame {
     if (type === 'police') {
       built = createPoliceCarMesh();
       maxHp = 65;
-      maxSpeed = 48 + this.wantedStars * 2.4;
+      maxSpeed = 32 + this.wantedStars * 1.6;
       mass = 1.25;
       r = 1.38;
     } else if (type === 'swat') {
       built = createSwatVanMesh();
       maxHp = 135;
-      maxSpeed = 44 + this.wantedStars * 1.8;
+      maxSpeed = 29 + this.wantedStars * 1.2;
       mass = 2.6;
       r = 1.72;
     } else {
       // Tank
       built = createTankMesh();
       maxHp = 400;
-      maxSpeed = 24;
+      maxSpeed = 16;
       mass = 12;
       r = 2.6;
     }
@@ -1225,18 +1225,25 @@ export class SmashyWarszawaGame {
         steerAngle = e.angle + (leftClear ? 0.95 : rightClear ? -0.95 : 1.4);
       }
 
-      // Smooth turn toward target
+      // Smooth turn toward target with realistic weight & cornering inertia
       let diff = steerAngle - e.angle;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      const turnRate = e.type === 'tank' ? 1.45 : e.type === 'swat' ? 2.3 : 2.85;
+      const turnRate = e.type === 'tank' ? 1.1 : e.type === 'swat' ? 1.65 : 2.05;
       e.angle += Math.max(-turnRate * dt, Math.min(turnRate * dt, diff));
 
-      const catchUp = distToP > 65 ? 1.15 : 1;
-      const accel = e.type === 'tank' ? 18 : 34;
-      e.speed = Math.min(e.maxSpeed * catchUp, e.speed + accel * dt);
-      e.vx = Math.sin(e.angle) * e.speed;
-      e.vz = Math.cos(e.angle) * e.speed;
+      const cornerSlow = Math.abs(diff) > 0.7 ? 0.78 : 1.0;
+      const catchUp = distToP > 95 ? 1.08 : 1.0;
+      const accel = e.type === 'tank' ? 11 : e.type === 'swat' ? 16 : 21;
+      const targetSpd = e.maxSpeed * catchUp * cornerSlow;
+      if (e.speed < targetSpd) e.speed = Math.min(targetSpd, e.speed + accel * dt);
+      else e.speed = Math.max(targetSpd, e.speed - 20 * dt);
+
+      const desiredVx = Math.sin(e.angle) * e.speed;
+      const desiredVz = Math.cos(e.angle) * e.speed;
+      const gripBlend = Math.min(1, dt * (e.type === 'tank' ? 5.5 : 3.6));
+      e.vx += (desiredVx - e.vx) * gripBlend;
+      e.vz += (desiredVz - e.vz) * gripBlend;
       e.x += e.vx * dt;
       e.z += e.vz * dt;
 
@@ -1663,12 +1670,12 @@ export class SmashyWarszawaGame {
 
   updateCamera(dt) {
     if (this.state === 'menu') {
-      // Dramatic sunlit orbit framing PKiN's clock & spire, Rotunda PKO & Rondo Dmowskiego!
+      // Dramatic sunlit orbit framing lower-scale PKiN, Rotunda PKO & Rondo Dmowskiego!
       const a = this.time * 0.14 + 0.35;
       const cx = -2;
-      const cz = 18;
-      this.camera.position.set(cx + Math.sin(a) * 136, 70, cz + Math.cos(a) * 136);
-      this.camera.lookAt(cx, 28, cz - 8);
+      const cz = 22;
+      this.camera.position.set(cx + Math.sin(a) * 122, 68, cz + Math.cos(a) * 122);
+      this.camera.lookAt(cx, 12, cz - 4);
       this.sun.position.set(cx + 85, 135, cz + 95);
       this.sun.target.position.set(cx, 0, cz);
       return;
@@ -1679,10 +1686,10 @@ export class SmashyWarszawaGame {
     const lookAheadX = p.x + p.vx * 0.28;
     const lookAheadZ = p.z + p.vz * 0.28;
 
-    const zoomOut = speedRatio * 14 + (this.wantedStars - 1) * 2.2;
-    const desiredCamX = lookAheadX + 24 + zoomOut * 0.45;
-    const desiredCamY = this.state === 'gameover' ? 32 : 42 + zoomOut * 0.62;
-    const desiredCamZ = lookAheadZ + 38 + zoomOut * 0.72;
+    const zoomOut = speedRatio * 12 + (this.wantedStars - 1) * 2.0;
+    const desiredCamX = lookAheadX + 18 + zoomOut * 0.38;
+    const desiredCamY = this.state === 'gameover' ? 34 : 48 + zoomOut * 0.58;
+    const desiredCamZ = lookAheadZ + 29 + zoomOut * 0.62;
 
     if (this.state === 'gameover') {
       const a = this.time * 0.45;
