@@ -1968,7 +1968,7 @@ export class SmashyWarszawaGame {
       drawLabel('Marszałkowska', 0, -125, '#dce3ec');
       drawLabel('Świętokrzyska', 70, -104, '#dce3ec');
       drawLabel('WISŁA', 244, -40, '#dff4ff');
-      drawLabel('Most Poniatowskiego', 244, 78, '#fff7d6');
+      drawLabel('Most Poniatowskiego', 214, 80, '#fff7d6');
     }
 
     // Pickups (repair green dots, turbo orange dots)
