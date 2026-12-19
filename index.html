@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Smashy Warszawa — Pościg w Centrum</title>
+  <style>
+    :root {
+      --gold: #ffd026;
+      --red: #e63946;
+      --blue: #1e7dff;
+      --green: #2ecc71;
+      --orange: #ff6b1a;
+      --panel: rgba(15, 20, 28, 0.72);
+      --border: rgba(255, 255, 255, 0.16);
+      --text: #f8fafc;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #87ceff;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+    }
+
+    #game-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    #game-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* MENU / GARAGE OVERLAY */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 28px 20px 24px;
+      pointer-events: none;
+    }
+
+    .overlay > * {
+      pointer-events: auto;
+    }
+
+    .menu-top {
+      text-align: center;
+      text-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .badge-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .warsaw-stripe {
+      display: inline-flex;
+      flex-direction: column;
+      width: 18px;
+      height: 12px;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .warsaw-stripe span:first-child { flex: 1; background: #ffd026; }
+    .warsaw-stripe span:last-child { flex: 1; background: #e63946; }
+
+    .game-title {
+      font-size: clamp(40px, 7.2vw, 76px);
+      font-weight: 900;
+      line-height: 0.94;
+      letter-spacing: -0.025em;
+      text-transform: uppercase;
+      color: #fff;
+      -webkit-text-stroke: 2px #141a24;
+      filter: drop-shadow(0 6px 0 rgba(20, 26, 36, 0.72));
+    }
+
+    .game-title span {
+      color: var(--gold);
+    }
+
+    .subtitle {
+      margin-top: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #fff7d6;
+    }
+
+    .menu-bottom {
+      width: min(860px, 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .garage-bar {
+      width: 100%;
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 12px 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    .garage-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding: 0 4px;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #cbd5e1;
+    }
+
+    .wallet-pill {
+      color: var(--gold);
+      background: rgba(255, 208, 38, 0.15);
+      border: 1px solid rgba(255, 208, 38, 0.45);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-weight: 900;
+    }
+
+    .vehicle-list {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    @media (min-width: 860px) {
+      .vehicle-list {
+        grid-template-columns: repeat(6, 1fr);
+      }
+    }
+
+    @media (max-width: 480px) {
+      .vehicle-list {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .veh-card {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 8px 9px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      text-align: left;
+      transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+
+    .veh-card:hover {
+      transform: translateY(-2px);
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .veh-card.selected {
+      border-color: var(--gold);
+      background: rgba(255, 208, 38, 0.18);
+      box-shadow: 0 0 0 2px rgba(255, 208, 38, 0.35);
+    }
+
+    .veh-card.locked {
+      opacity: 0.78;
+    }
+
+    .veh-swatch {
+      width: 24px;
+      height: 10px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.4);
+    }
+
+    .veh-info strong {
+      display: block;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .veh-info small {
+      display: block;
+      font-size: 10px;
+      color: #cbd5e1;
+    }
+
+    .veh-badge {
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+    }
+
+    .btn-primary {
+      appearance: none;
+      border: none;
+      cursor: pointer;
+      background: linear-gradient(180deg, #ffe047 0%, #f5b800 100%);
+      color: #141a24;
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 15px 52px;
+      border-radius: 16px;
+      box-shadow: 0 6px 0 #b87e00, 0 14px 30px rgba(0, 0, 0, 0.4);
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 0 #b87e00, 0 18px 34px rgba(0, 0, 0, 0.45);
+    }
+
+    .btn-primary:active {
+      transform: translateY(3px);
+      box-shadow: 0 3px 0 #b87e00, 0 8px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    .btn-secondary {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 12px 24px;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    /* IN-GAME HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      padding: 16px;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .hud-card {
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 14px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+    }
+
+    .score-block {
+      min-width: 170px;
+    }
+
+    .score-main {
+      font-size: 32px;
+      font-weight: 900;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+    }
+
+    .score-sub {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 5px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #cbd5e1;
+      text-transform: uppercase;
+    }
+
+    .coin-text { color: var(--gold); }
+
+    .combo-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      font-size: 11px;
+      font-weight: 900;
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+
+    .combo-pill.active {
+      background: var(--orange);
+      color: #fff;
+      transform: scale(1.1);
+    }
+
+    /* WANTED STARS */
+    .wanted-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .stars-box {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 7px 16px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+    }
+
+    .star {
+      font-size: 24px;
+      line-height: 1;
+      color: rgba(255, 255, 255, 0.18);
+      transition: transform 0.2s ease, color 0.2s ease;
+    }
+
+    .star.lit {
+      color: var(--gold);
+      text-shadow: 0 0 12px rgba(255, 208, 38, 0.85);
+      animation: starPulse 1.1s infinite alternate ease-in-out;
+    }
+
+    @keyframes starPulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.14); }
+    }
+
+    .busted-box {
+      background: rgba(18, 22, 30, 0.88);
+      border: 2px solid #ff2e2e;
+      border-radius: 12px;
+      padding: 6px 14px;
+      min-width: 190px;
+      text-align: center;
+      animation: sirenFlash 0.35s infinite alternate;
+    }
+
+    @keyframes sirenFlash {
+      from { border-color: #ff2e2e; box-shadow: 0 0 14px rgba(255, 46, 46, 0.7); }
+      to { border-color: #1e7dff; box-shadow: 0 0 14px rgba(30, 125, 255, 0.7); }
+    }
+
+    .busted-label {
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      margin-bottom: 4px;
+    }
+
+    .busted-bar {
+      height: 8px;
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    #busted-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #ff2e2e, #1e7dff);
+    }
+
+    /* RIGHT STATUS + CONTROLS */
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .bars-card {
+      width: 185px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .bar-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+    }
+
+    .bar-track {
+      flex: 1;
+      height: 9px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    #hp-fill { background: var(--green); }
+    #turbo-fill { background: linear-gradient(90deg, #ff9900, #ff4500); }
+    #turbo-fill.boosting {
+      animation: boostPulse 0.15s infinite alternate;
+    }
+    @keyframes boostPulse {
+      from { filter: brightness(1); }
+      to { filter: brightness(1.55); }
+    }
+
+    .icon-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .hud-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 6px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .hud-btn.active {
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+
+    /* EVENT BANNER */
+    #event-banner {
+      position: fixed;
+      top: 104px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px) scale(0.92);
+      z-index: 12;
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      text-shadow: 0 4px 16px rgba(0, 0, 0, 0.75);
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+    }
+
+    #event-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    /* BOTTOM: MINIMAP & KEY HINTS */
+    .hud-bottom {
+      position: fixed;
+      left: 16px;
+      right: 16px;
+      bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+
+    .minimap-wrap {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+      position: relative;
+    }
+
+    .minimap-label {
+      position: absolute;
+      top: 4px;
+      left: 7px;
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      color: rgba(255, 255, 255, 0.85);
+      text-shadow: 0 1px 4px #000;
+    }
+
+    #minimap {
+      display: block;
+    }
+
+    .controls-hint {
+      background: var(--panel);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #e2e8f0;
+      line-height: 1.5;
+      text-align: right;
+    }
+
+    .controls-hint kbd {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.16);
+      font-family: inherit;
+      font-size: 10px;
+      font-weight: 900;
+      margin: 0 1px;
+    }
+
+    /* TOUCH CONTROLS (shown on coarse pointers) */
+    .touch-controls {
+      display: none;
+      position: fixed;
+      left: 16px;
+      right: 16px;
+      bottom: 18px;
+      justify-content: space-between;
+      align-items: flex-end;
+      z-index: 14;
+      pointer-events: none;
+    }
+
+    @media (pointer: coarse) {
+      .touch-controls { display: flex; }
+      .controls-hint { display: none; }
+      .hud-bottom { bottom: 112px; }
+    }
+
+    .touch-pad {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .touch-btn {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      background: rgba(15, 20, 28, 0.62);
+      color: #fff;
+      font-size: 22px;
+      font-weight: 900;
+      backdrop-filter: blur(8px);
+    }
+
+    .touch-btn.pressed {
+      background: rgba(255, 208, 38, 0.55);
+      transform: scale(0.94);
+    }
+
+    /* MODAL CARDS (PAUSE & GAME OVER) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10, 14, 20, 0.48);
+      backdrop-filter: blur(5px);
+      padding: 20px;
+    }
+
+    .modal-card {
+      width: min(440px, 100%);
+      background: rgba(18, 24, 34, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 26px 24px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .modal-title {
+      font-size: 38px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+      color: var(--gold);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .stat-cell {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 12px;
+      padding: 10px 8px;
+    }
+
+    .stat-cell span {
+      display: block;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      text-transform: uppercase;
+    }
+
+    .stat-cell strong {
+      display: block;
+      margin-top: 3px;
+      font-size: 20px;
+      font-weight: 900;
+      color: #fff;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <!-- START / GARAGE OVERLAY -->
+  <div id="menu-overlay" class="overlay">
+    <div class="menu-top">
+      <div class="badge-row">
+        <span class="warsaw-stripe"><span></span><span></span></span>
+        <span>Centrum Warszawy • PKiN • Rondo Dmowskiego • Wisła</span>
+      </div>
+      <h1 class="game-title">SMASHY <span>WARSZAWA</span></h1>
+      <p class="subtitle">Uciekaj przed Policją, AT, Śmigłowcem i Czołgiem!</p>
+    </div>
+
+    <div class="menu-bottom">
+      <div class="garage-bar">
+        <div class="garage-header">
+          <span>Garaż — wybierz furę</span>
+          <span class="wallet-pill" id="menu-coins">0 zł</span>
+        </div>
+        <div class="vehicle-list" id="vehicle-list"></div>
+      </div>
+      <button id="btn-play" class="btn-primary" type="button">GRAJ</button>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="hud-card score-block">
+        <div class="score-main" id="hud-score">0</div>
+        <div class="score-sub">
+          <span>REKORD <strong id="hud-best">0</strong></span>
+          <span class="coin-text" id="hud-coins">0 zł</span>
+          <span class="combo-pill" id="hud-combo">x1</span>
+        </div>
+      </div>
+
+      <div class="wanted-wrap">
+        <div class="stars-box" id="hud-stars">
+          <span class="star lit">★</span>
+          <span class="star">★</span>
+          <span class="star">★</span>
+          <span class="star">★</span>
+          <span class="star">★</span>
+        </div>
+        <div id="busted-warning" class="busted-box hidden">
+          <div class="busted-label">ZATRZYMANY! GAZU!</div>
+          <div class="busted-bar"><div id="busted-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="right-col">
+        <div class="hud-card bars-card">
+          <div class="bar-row">
+            <span>HP</span>
+            <div class="bar-track"><div class="bar-fill" id="hp-fill"></div></div>
+          </div>
+          <div class="bar-row">
+            <span>⚡</span>
+            <div class="bar-track"><div class="bar-fill" id="turbo-fill"></div></div>
+          </div>
+        </div>
+        <div class="icon-row">
+          <button type="button" class="hud-btn" id="btn-autogas">AUTO-GAZ: WYŁ</button>
+          <button type="button" class="hud-btn" id="btn-mute" title="Dźwięk (M)">🔊</button>
+          <button type="button" class="hud-btn" id="btn-pause" title="Pauza (P)">⏸</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="event-banner"></div>
+
+    <div class="hud-bottom">
+      <div class="minimap-wrap">
+        <span class="minimap-label">CENTRUM</span>
+        <canvas id="minimap" width="166" height="132"></canvas>
+      </div>
+      <div class="controls-hint">
+        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> Jazda<br />
+        <kbd>SPACJA</kbd> Drift • <kbd>SHIFT</kbd> Turbo • <kbd>P</kbd> Pauza
+      </div>
+    </div>
+
+    <div class="touch-controls">
+      <div class="touch-pad">
+        <button type="button" class="touch-btn" id="touch-left">◀</button>
+        <button type="button" class="touch-btn" id="touch-right">▶</button>
+      </div>
+      <div class="touch-pad">
+        <button type="button" class="touch-btn" id="touch-drift">↺</button>
+        <button type="button" class="touch-btn" id="touch-brake">■</button>
+        <button type="button" class="touch-btn" id="touch-gas">▲</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE OVERLAY -->
+  <div id="pause-overlay" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-title">PAUZA</div>
+      <div class="modal-actions">
+        <button type="button" class="btn-primary" id="btn-resume" style="font-size:18px;padding:12px 32px;">WZNÓW</button>
+        <button type="button" class="btn-secondary" id="btn-pause-restart">OD NOWA</button>
+        <button type="button" class="btn-secondary" id="btn-pause-menu">GARAŻ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER OVERLAY -->
+  <div id="gameover-overlay" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-title" id="go-title">ROZBITY!</div>
+      <div class="stats-grid">
+        <div class="stat-cell"><span>Wynik</span><strong id="go-score">0</strong></div>
+        <div class="stat-cell"><span>Rekord</span><strong id="go-best">0</strong></div>
+        <div class="stat-cell"><span>Czas ucieczki</span><strong id="go-time">0:00</strong></div>
+        <div class="stat-cell"><span>Rozbite radiowozy</span><strong id="go-wrecked">0</strong></div>
+        <div class="stat-cell" style="grid-column: span 2;"><span>Zebrane złotówki</span><strong id="go-coins" style="color:var(--gold)">+0 zł</strong></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-primary" id="btn-retry" style="font-size:18px;padding:12px 34px;">JESZCZE RAZ</button>
+        <button type="button" class="btn-secondary" id="btn-garage">GARAŻ</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/game.js"></script>
+</body>
+</html>

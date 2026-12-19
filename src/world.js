@@ -1,0 +1,1165 @@
+import * as THREE from '../libs/three.module.js';
+import { WORLD, ROADS_NS, ROADS_EW, ROUNDABOUTS, BRIDGE, COLORS } from './constants.js';
+import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js';
+import {
+  getKamienicaMaterial,
+  getMDMMaterial,
+  getPKiNMaterial,
+  getGlassTowerMaterial,
+  getRotundaGlassMaterial,
+  getNovotelMaterial,
+  getShopArcadeMaterial,
+  getPlazaTileMaterial,
+  getAsphaltMaterial,
+} from './textures.js';
+
+export class WarsawWorld {
+  constructor(scene) {
+    this.scene = scene;
+    this.colliders = []; // Static AABB: { minX, maxX, minZ, maxZ, kind }
+    this.circleColliders = []; // Static Circle: { x, z, r, kind }
+    this.props = []; // Smashable props: { mesh, x, z, r, alive, vx, vy, vz, rx, ry, rz, kind, life }
+    this.waterMeshes = [];
+    this.beaconMesh = null;
+    this.fountainDrops = [];
+
+    this.buildGroundAndRoads();
+    this.buildRiverAndBridge();
+    this.buildRoundabouts();
+    this.buildPKiN();
+    this.buildRotunda();
+    this.buildPatelnia();
+    this.buildDworzecCentralny();
+    this.buildZloteTarasy();
+    this.buildNovotel();
+    this.buildParkSwietokrzyski();
+    this.buildWolaSkyscrapers();
+    this.buildKamieniceDistricts();
+    this.buildMDMSouth();
+    this.buildPerimeterAndBackdrop();
+    this.buildStreetProps();
+  }
+
+  addAABB(cx, cz, w, d, kind = 'building') {
+    this.colliders.push({
+      minX: cx - w / 2,
+      maxX: cx + w / 2,
+      minZ: cz - d / 2,
+      maxZ: cz + d / 2,
+      kind,
+    });
+  }
+
+  addCircleCollider(x, z, r, kind = 'roundabout') {
+    this.circleColliders.push({ x, z, r, kind });
+  }
+
+  buildGroundAndRoads() {
+    // Base city sidewalk/ground slab (west of river) with subtle Warsaw stone paving tiles
+    const groundW = WORLD.RIVER_START_X - (-320);
+    const groundD = 620;
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(groundW, 1, groundD),
+      getPlazaTileMaterial(COLORS.sidewalk, 28, 32)
+    );
+    base.position.set(-320 + groundW / 2, -0.5, 15);
+    base.receiveShadow = true;
+    this.scene.add(base);
+
+    // East bank across Wisła (Praga green shore backdrop!)
+    const eastW = 140;
+    const eastBank = new THREE.Mesh(
+      new THREE.BoxGeometry(eastW, 1.2, groundD),
+      stdMat(COLORS.grass, { roughness: 0.95 })
+    );
+    eastBank.position.set(WORLD.RIVER_END_X + eastW / 2, -0.4, 15);
+    eastBank.receiveShadow = true;
+    this.scene.add(eastBank);
+
+    // Distant Praga backdrop buildings with real kamienica window textures
+    const pragaColors = [0xd4b59a, 0xc8a48c, 0xb8b2a6, 0x8ea3b0, 0xd8c3aa];
+    for (let z = -190; z <= 220; z += 36) {
+      if (Math.abs(z - BRIDGE.z) < 28) continue;
+      const h = 16 + ((Math.abs(z * 13) % 24));
+      addBox(
+        this.scene,
+        20,
+        h,
+        22,
+        WORLD.RIVER_END_X + 34 + (Math.abs(z * 7) % 18),
+        h / 2,
+        z,
+        getKamienicaMaterial(pragaColors[Math.abs(z) % pragaColors.length], { repeatX: 1, repeatY: 1, seed: Math.abs(z) }),
+        { castShadow: false }
+      );
+    }
+
+    // Plac Defilad grand open granite slab plaza
+    const plaza = new THREE.Mesh(
+      new THREE.BoxGeometry(48, 0.08, 92),
+      getPlazaTileMaterial(COLORS.plaza, 8, 16)
+    );
+    plaza.position.set(-36, 0.02, 2);
+    plaza.receiveShadow = true;
+    this.scene.add(plaza);
+
+    // Decorative plaza granite stripes
+    for (let z = -34; z <= 42; z += 12) {
+      addBox(this.scene, 44, 0.05, 1.1, -36, 0.05, z, COLORS.plazaAccent, { castShadow: false });
+    }
+
+    // North-South Asphalt Roads with subtle grain texture
+    const roadMat = getAsphaltMaterial(1, 14);
+    const markMat = stdMat(COLORS.laneMark, { roughness: 0.7 });
+    const railMat = stdMat(COLORS.tramTrack, { roughness: 0.4, metalness: 0.6 });
+
+    for (const r of ROADS_NS) {
+      const len = r.maxZ - r.minZ;
+      const cz = (r.minZ + r.maxZ) / 2;
+      const road = new THREE.Mesh(new THREE.BoxGeometry(r.width, 0.08, len), roadMat);
+      road.position.set(r.x, WORLD.ROAD_Y, cz);
+      road.receiveShadow = true;
+      this.scene.add(road);
+
+      // Dashed lane dividers
+      if (r.tram) {
+        // Tramway central bed + 2 pairs of steel rails
+        addBox(this.scene, 7.6, 0.09, len, r.x, WORLD.ROAD_Y + 0.01, cz, 0x52565b, { castShadow: false });
+        for (const offset of [-2.4, -1.0, 1.0, 2.4]) {
+          addBox(this.scene, 0.16, 0.11, len, r.x + offset, WORLD.ROAD_Y + 0.02, cz, railMat, { castShadow: false });
+        }
+        // Dashed lines on outer lanes
+        for (let z = r.minZ + 6; z < r.maxZ - 6; z += 10) {
+          if (Math.hypot(0, z - 60) < 33) continue;
+          addBox(this.scene, 0.35, 0.1, 4.5, r.x - 8.8, WORLD.ROAD_Y + 0.03, z, markMat, { castShadow: false });
+          addBox(this.scene, 0.35, 0.1, 4.5, r.x + 8.8, WORLD.ROAD_Y + 0.03, z, markMat, { castShadow: false });
+        }
+      } else {
+        for (let z = r.minZ + 6; z < r.maxZ - 6; z += 10) {
+          addBox(this.scene, 0.35, 0.1, 4.5, r.x, WORLD.ROAD_Y + 0.03, z, markMat, { castShadow: false });
+        }
+      }
+    }
+
+    // East-West Asphalt Roads
+    const ewRoadMat = getAsphaltMaterial(14, 1);
+    for (const r of ROADS_EW) {
+      const len = r.maxX - r.minX;
+      const cx = (r.minX + r.maxX) / 2;
+      const road = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, r.width), ewRoadMat);
+      road.position.set(cx, WORLD.ROAD_Y + 0.005, r.z);
+      road.receiveShadow = true;
+      this.scene.add(road);
+
+      if (r.tram) {
+        addBox(this.scene, Math.min(len, 415), 0.09, 7.6, -12, WORLD.ROAD_Y + 0.015, r.z, 0x52565b, { castShadow: false });
+        for (const offset of [-2.4, -1.0, 1.0, 2.4]) {
+          addBox(this.scene, Math.min(len, 415), 0.11, 0.16, -12, WORLD.ROAD_Y + 0.025, r.z + offset, railMat, { castShadow: false });
+        }
+        for (let x = r.minX + 6; x < r.maxX - 6; x += 10) {
+          if (Math.hypot(x - 0, 0) < 33 || Math.hypot(x - 135, 0) < 27) continue;
+          addBox(this.scene, 4.5, 0.1, 0.35, x, WORLD.ROAD_Y + 0.03, r.z - 8.8, markMat, { castShadow: false });
+          addBox(this.scene, 4.5, 0.1, 0.35, x, WORLD.ROAD_Y + 0.03, r.z + 8.8, markMat, { castShadow: false });
+        }
+      } else {
+        for (let x = r.minX + 6; x < r.maxX - 6; x += 10) {
+          addBox(this.scene, 4.5, 0.1, 0.35, x, WORLD.ROAD_Y + 0.03, r.z, markMat, { castShadow: false });
+        }
+      }
+    }
+
+    // Zebra crosswalks around major intersections
+    for (const ns of ROADS_NS) {
+      for (const ew of ROADS_EW) {
+        // Skip inside roundabout centers
+        if ((ns.x === 0 && ew.z === 60) || (ns.x === 135 && ew.z === 60)) continue;
+        const stripeOffsets = [-ew.width / 2 + 2.2, ew.width / 2 - 2.2];
+        for (const so of stripeOffsets) {
+          for (let sx = -ns.width / 2 + 2; sx <= ns.width / 2 - 2; sx += 2.6) {
+            addBox(this.scene, 1.2, 0.11, 3.0, ns.x + sx, WORLD.ROAD_Y + 0.03, ew.z + so * 1.45, markMat, { castShadow: false });
+          }
+        }
+      }
+    }
+  }
+
+  buildRiverAndBridge() {
+    const riverW = WORLD.RIVER_END_X - WORLD.RIVER_START_X;
+    const riverCX = (WORLD.RIVER_START_X + WORLD.RIVER_END_X) / 2;
+
+    // Riverbed water surface
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: COLORS.water,
+      roughness: 0.28,
+      metalness: 0.2,
+      flatShading: true,
+    });
+    const water = new THREE.Mesh(new THREE.BoxGeometry(riverW + 4, 0.6, 620), waterMat);
+    water.position.set(riverCX, -1.65, 15);
+    water.receiveShadow = true;
+    this.scene.add(water);
+
+    // Animated light ripple strips
+    const rippleMat = stdMat(COLORS.waterLight, { roughness: 0.25, transparent: true, opacity: 0.55 });
+    for (let i = 0; i < 18; i++) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(2.2 + (i % 3) * 1.4, 0.1, 16 + (i % 4) * 8), rippleMat);
+      strip.position.set(
+        WORLD.RIVER_START_X + 8 + ((i * 19) % (riverW - 14)),
+        -1.32,
+        -220 + ((i * 37) % 460)
+      );
+      this.scene.add(strip);
+      this.waterMeshes.push(strip);
+    }
+
+    // Bulwary Wiślane stepped concrete quay along West bank
+    addBox(this.scene, 10, 0.55, 620, WORLD.RIVER_START_X - 5, -0.25, 15, 0xd4cbb8, { castShadow: false });
+    // Sandy riverside beach strips (Plaża nad Wisłą feel)
+    addBox(this.scene, 6, 0.4, 65, WORLD.RIVER_START_X - 1.5, -1.1, -20, COLORS.sand, { castShadow: false });
+    addBox(this.scene, 6, 0.4, 60, WORLD.RIVER_START_X - 1.5, -1.1, 160, COLORS.sand, { castShadow: false });
+
+    // Most Poniatowskiego bridge crossing the Wisła at Z = 60
+    const bLen = BRIDGE.maxX - BRIDGE.minX + 10;
+    const bCX = (BRIDGE.minX + BRIDGE.maxX) / 2;
+    addBox(this.scene, bLen, 1.4, BRIDGE.width + 2, bCX, -0.68, BRIDGE.z, 0xb8a992);
+    addBox(this.scene, bLen, 0.12, BRIDGE.width - 2, bCX, WORLD.ROAD_Y + 0.04, BRIDGE.z, COLORS.asphalt, { castShadow: false });
+
+    // Bridge iconic stone railings + viaduct turrets
+    for (const side of [-1, 1]) {
+      const rz = BRIDGE.z + side * (BRIDGE.width / 2 + 0.6);
+      addBox(this.scene, bLen, 1.4, 1.2, bCX, 0.72, rz, 0xd8cab2);
+      // Iconic neo-Renaissance bridge towers on West bank
+      addBox(this.scene, 4.4, 18, 4.4, WORLD.RIVER_START_X + 2, 9, rz + side * 1.4, 0xd7c7ad);
+      addBox(this.scene, 5.2, 2.2, 5.2, WORLD.RIVER_START_X + 2, 18.6, rz + side * 1.4, 0x8d8272);
+      addBox(this.scene, 3.0, 4.5, 3.0, WORLD.RIVER_START_X + 2, 21.8, rz + side * 1.4, 0x5d7a74);
+      // East bank matching towers
+      addBox(this.scene, 4.4, 18, 4.4, WORLD.RIVER_END_X - 2, 9, rz + side * 1.4, 0xd7c7ad);
+      addBox(this.scene, 5.2, 2.2, 5.2, WORLD.RIVER_END_X - 2, 18.6, rz + side * 1.4, 0x8d8272);
+      addBox(this.scene, 3.0, 4.5, 3.0, WORLD.RIVER_END_X - 2, 21.8, rz + side * 1.4, 0x5d7a74);
+
+      // Bridge guard collider so cars stay safely on bridge
+      this.addAABB(bCX, rz, bLen, 1.6, 'bridge_rail');
+    }
+
+    // Bridge piers in river
+    for (const px of [232, 256]) {
+      addBox(this.scene, 4.8, 3.5, BRIDGE.width + 6, px, -2.0, BRIDGE.z, 0x9b8e7b, { castShadow: false });
+    }
+  }
+
+  buildRoundabouts() {
+    for (const rb of ROUNDABOUTS) {
+      // Wide circular asphalt ring
+      const roadRing = new THREE.Mesh(
+        new THREE.CylinderGeometry(rb.outerRadius, rb.outerRadius, 0.1, 32),
+        stdMat(COLORS.asphalt, { roughness: 0.88 })
+      );
+      roadRing.position.set(rb.x, WORLD.ROAD_Y + 0.01, rb.z);
+      roadRing.receiveShadow = true;
+      this.scene.add(roadRing);
+
+      // Dashed white circle lane line
+      const midR = (rb.outerRadius + rb.innerRadius) / 2;
+      const segs = 20;
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(0.35, 0.11, 3.2),
+          stdMat(COLORS.laneMark, { roughness: 0.7 })
+        );
+        m.position.set(rb.x + Math.sin(a) * midR, WORLD.ROAD_Y + 0.04, rb.z + Math.cos(a) * midR);
+        m.rotation.y = a + Math.PI / 2;
+        this.scene.add(m);
+      }
+
+      // Inner curb island (flat & sleek so tramways cross smoothly at street level)
+      const isDmow = rb.id === 'dmowskiego';
+      const curb = new THREE.Mesh(
+        new THREE.CylinderGeometry(rb.innerRadius, rb.innerRadius + 0.4, isDmow ? 0.14 : 0.45, 24),
+        stdMat(COLORS.curb, { roughness: 0.85 })
+      );
+      curb.position.set(rb.x, isDmow ? 0.03 : 0.22, rb.z);
+      curb.receiveShadow = true;
+      this.scene.add(curb);
+
+      const grass = new THREE.Mesh(
+        new THREE.CylinderGeometry(rb.innerRadius - 0.9, rb.innerRadius - 0.9, isDmow ? 0.16 : 0.5, 24),
+        stdMat(COLORS.grass, { roughness: 0.9 })
+      );
+      grass.position.set(rb.x, isDmow ? 0.04 : 0.25, rb.z);
+      grass.receiveShadow = true;
+      this.scene.add(grass);
+
+      if (isDmow) {
+        // Rondo Dmowskiego central red-white flowerbed flush with tramway crossroads
+        const flowers = new THREE.Mesh(
+          new THREE.CylinderGeometry(6.8, 6.8, 0.18, 16),
+          stdMat(0xd42b2b, { roughness: 0.8 })
+        );
+        flowers.position.set(rb.x, 0.04, rb.z);
+        this.scene.add(flowers);
+        const whiteRing = new THREE.Mesh(
+          new THREE.CylinderGeometry(4.2, 4.2, 0.2, 16),
+          stdMat(0xf5f5f5, { roughness: 0.8 })
+        );
+        whiteRing.position.set(rb.x, 0.05, rb.z);
+        this.scene.add(whiteRing);
+
+        // Continuous flush tram bed & gleaming steel rails straight across Rondo Dmowskiego!
+        const railMat = stdMat(COLORS.tramTrack, { roughness: 0.4, metalness: 0.65 });
+        const crossLen = rb.outerRadius * 2;
+        addBox(this.scene, 7.6, 0.12, crossLen, rb.x, 0.075, rb.z, 0x52565b, { castShadow: false });
+        addBox(this.scene, crossLen, 0.12, 7.6, rb.x, 0.075, rb.z, 0x52565b, { castShadow: false });
+        for (const off of [-2.4, -1.0, 1.0, 2.4]) {
+          addBox(this.scene, 0.18, 0.15, crossLen, rb.x + off, 0.08, rb.z, railMat, { castShadow: false });
+          addBox(this.scene, crossLen, 0.15, 0.18, rb.x, 0.08, rb.z + off, railMat, { castShadow: false });
+        }
+
+        // Keep center obstacle gentle so trams & cars glide smoothly around Rondo Dmowskiego
+        this.addCircleCollider(rb.x, rb.z, 5.2, 'roundabout');
+      } else if (rb.id === 'de_gaulle') {
+        // ICONIC WARSAW PALMA ON RONDO DE GAULLE'A!
+        const palmGroup = new THREE.Group();
+        palmGroup.position.set(rb.x, 0.65, rb.z);
+        // Slightly curved trunk built from stacked voxel segments
+        const trunkColors = [0x8b6240, 0x7a5435, 0x8b6240];
+        for (let i = 0; i < 11; i++) {
+          const bend = Math.pow(i / 10, 1.8) * 2.1;
+          const w = 1.65 - i * 0.06;
+          addBox(palmGroup, w, 1.45, w, bend, i * 1.32 + 0.7, -bend * 0.3, trunkColors[i % 3]);
+        }
+        // Lush fanning palm fronds
+        const topX = 2.1;
+        const topY = 15.2;
+        const topZ = -0.63;
+        for (let f = 0; f < 10; f++) {
+          const angle = (f / 10) * Math.PI * 2;
+          const frond = new THREE.Group();
+          frond.position.set(topX, topY, topZ);
+          frond.rotation.y = angle;
+          addBox(frond, 1.35, 0.4, 4.4, 0, 0.6, 2.2, 0x3b8c32);
+          addBox(frond, 1.15, 0.36, 3.8, 0, -0.35, 5.4, 0x4ea641);
+          addBox(frond, 0.85, 0.3, 2.6, 0, -1.5, 7.6, 0x5dbb4e);
+          palmGroup.add(frond);
+        }
+        this.scene.add(palmGroup);
+        this.addCircleCollider(rb.x, rb.z, rb.innerRadius - 0.6, 'palm');
+      }
+    }
+  }
+
+  buildPKiN() {
+    // Pałac Kultury i Nauki — centered on Plac Defilad!
+    const g = new THREE.Group();
+    const px = -36;
+    const pz = -6;
+    g.position.set(px, 0, pz);
+
+    const pkinMatMain = getPKiNMaterial(2, 2);
+    const pkinMatShaft = getPKiNMaterial(1, 2);
+
+    // Wide stepped podium base with granite balustrade trim
+    addBox(g, 37.6, 1.4, 37.6, 0, 0.7, 0, COLORS.pkinDark);
+    addBox(g, 36, 4.0, 36, 0, 2.8, 0, COLORS.pkinStone);
+    addBox(g, 34, 8.8, 34, 0, 9.0, 0, pkinMatMain);
+    addBox(g, 35.2, 1.1, 35.2, 0, 13.6, 0, COLORS.pkinLight);
+
+    // Corner wing pavilions (signature cross-plan silhouette!)
+    const wings = [
+      [-14, -14], [14, -14], [-14, 14], [14, 14],
+    ];
+    for (const [wx, wz] of wings) {
+      addBox(g, 9.5, 21, 9.5, wx, 10.5, wz, pkinMatShaft);
+      addBox(g, 10.6, 1.4, 10.6, wx, 21.4, wz, COLORS.pkinLight);
+      // Corner rooftop stone pinnacles
+      for (const [ox, oz] of [[-4.2, -4.2], [4.2, -4.2], [-4.2, 4.2], [4.2, 4.2]]) {
+        addBox(g, 1.1, 2.2, 1.1, wx + ox, 23.1, wz + oz, COLORS.pkinLight, { castShadow: false });
+      }
+      addBox(g, 6.2, 5.5, 6.2, wx, 24.4, wz, COLORS.pkinDark);
+      addBox(g, 3.2, 3.5, 3.2, wx, 28.5, wz, COLORS.pkinLight);
+      addBox(g, 0.8, 4.5, 0.8, wx, 32, wz, COLORS.pkinTrim);
+    }
+
+    // Grand colonnaded entrance porticoes (east facing Marszałkowska & south facing Jerozolimskie)
+    for (const side of ['east', 'south']) {
+      if (side === 'east') {
+        addBox(g, 5.2, 12.2, 16, 18.4, 6.1, 0, COLORS.pkinLight);
+        addBox(g, 5.6, 1.6, 17, 18.4, 12.6, 0, COLORS.pkinDark);
+        for (let cz = -6; cz <= 6; cz += 4) {
+          addBox(g, 1.3, 10.2, 1.3, 20.6, 5.1, cz, 0xeee4d2);
+        }
+        // Warm glowing grand doorway recess
+        addBox(g, 0.6, 6.5, 11.5, 19.6, 3.4, 0, stdMat(0xffd27d, { emissive: 0xffb347, emissiveIntensity: 0.45 }), { castShadow: false });
+      } else {
+        addBox(g, 16, 12.2, 5.2, 0, 6.1, 18.4, COLORS.pkinLight);
+        addBox(g, 17, 1.6, 5.6, 0, 12.6, 18.4, COLORS.pkinDark);
+        for (let cx = -6; cx <= 6; cx += 4) {
+          addBox(g, 1.3, 10.2, 1.3, cx, 5.1, 20.6, 0xeee4d2);
+        }
+        addBox(g, 11.5, 6.5, 0.6, 0, 3.4, 19.6, stdMat(0xffd27d, { emissive: 0xffb347, emissiveIntensity: 0.45 }), { castShadow: false });
+      }
+    }
+
+    // Mid-level body with textured limestone bays & vertical pilasters
+    addBox(g, 24, 24, 24, 0, 24, 0, pkinMatMain);
+    for (let i = -10; i <= 10; i += 5) {
+      addBox(g, 1.15, 24.4, 24.9, i, 24, 0, COLORS.pkinLight, { castShadow: false });
+      addBox(g, 24.9, 24.4, 1.15, 0, 24, i, COLORS.pkinLight, { castShadow: false });
+    }
+    // Ornate terrace balustrade
+    addBox(g, 25.4, 1.8, 25.4, 0, 36.2, 0, COLORS.pkinLight);
+
+    // Upper tower shaft
+    addBox(g, 16.5, 22, 16.5, 0, 47, 0, pkinMatShaft);
+    for (let i = -6.5; i <= 6.5; i += 6.5) {
+      addBox(g, 1.0, 22.4, 17.2, i, 47, 0, COLORS.pkinLight, { castShadow: false });
+      addBox(g, 17.2, 22.4, 1.0, 0, 47, i, COLORS.pkinLight, { castShadow: false });
+    }
+    // Tiered crown with attic crenellations
+    addBox(g, 17.8, 1.7, 17.8, 0, 58.6, 0, COLORS.pkinDark);
+    for (let c = -7.5; c <= 7.5; c += 3) {
+      addBox(g, 1.2, 2.2, 1.2, c, 60.4, 8.2, COLORS.pkinLight, { castShadow: false });
+      addBox(g, 1.2, 2.2, 1.2, c, 60.4, -8.2, COLORS.pkinLight, { castShadow: false });
+      addBox(g, 1.2, 2.2, 1.2, 8.2, 60.4, c, COLORS.pkinLight, { castShadow: false });
+      addBox(g, 1.2, 2.2, 1.2, -8.2, 60.4, c, COLORS.pkinLight, { castShadow: false });
+    }
+
+    addBox(g, 13, 9, 13, 0, 62.5, 0, COLORS.pkinLight);
+
+    // ICONIC 4-SIDED MILLENNIUM CLOCK!
+    const clockTex = (() => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff9df';
+      ctx.beginPath();
+      ctx.arc(64, 64, 58, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#3c352c';
+      ctx.lineWidth = 8;
+      ctx.stroke();
+      // Hands showing ~13:10
+      ctx.strokeStyle = '#1f1b16';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(64, 64);
+      ctx.lineTo(86, 78);
+      ctx.stroke();
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(64, 64);
+      ctx.lineTo(88, 36);
+      ctx.stroke();
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    })();
+    const clockMat = new THREE.MeshStandardMaterial({
+      map: clockTex,
+      emissive: 0xffe8a0,
+      emissiveIntensity: 0.45,
+      roughness: 0.3,
+    });
+    const clockOffsets = [
+      [0, 63, 6.65, 0],
+      [0, 63, -6.65, Math.PI],
+      [6.65, 63, 0, Math.PI / 2],
+      [-6.65, 63, 0, -Math.PI / 2],
+    ];
+    for (const [cx, cy, cz, ry] of clockOffsets) {
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 5.2), clockMat);
+      face.position.set(cx, cy, cz);
+      face.rotation.y = ry;
+      g.add(face);
+    }
+
+    // Upper tapered lantern & spire
+    addBox(g, 9.2, 8.5, 9.2, 0, 71.2, 0, COLORS.pkinStone);
+    addBox(g, 5.6, 8.5, 5.6, 0, 79.5, 0, COLORS.pkinLight);
+    addBox(g, 2.8, 7.5, 2.8, 0, 87.2, 0, COLORS.pkinDark);
+    addBox(g, 0.9, 13, 0.9, 0, 96.5, 0, 0x8e8372);
+
+    // Blinking red aviation beacon at very top!
+    this.beaconMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 1.4, 1.4),
+      new THREE.MeshBasicMaterial({ color: 0xff2222 })
+    );
+    this.beaconMesh.position.set(0, 103.5, 0);
+    g.add(this.beaconMesh);
+
+    this.scene.add(g);
+
+    // Collider sized tightly to main base so players can drift right around the plaza!
+    this.addAABB(px, pz, 37, 37, 'pkin');
+  }
+
+  buildRotunda() {
+    // Iconic Rotunda PKO on NE corner of Rondo Dmowskiego!
+    const rx = 36;
+    const rz = 30;
+    const g = new THREE.Group();
+    g.position.set(rx, 0, rz);
+
+    // White elevated base
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(11.6, 12, 1.6, 24),
+      stdMat(0xebeef0, { roughness: 0.7 })
+    );
+    base.position.y = 0.8;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    g.add(base);
+
+    // Cylindrical glass pavilion wall with geometric curtain-wall texture
+    const glass = new THREE.Mesh(
+      new THREE.CylinderGeometry(10.6, 10.6, 8.5, 24),
+      getRotundaGlassMaterial()
+    );
+    glass.position.y = 5.8;
+    glass.castShadow = true;
+    g.add(glass);
+
+    // Dark vertical glass ribs
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const rib = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 8.8, 0.55),
+        stdMat(0x2a363b)
+      );
+      rib.position.set(Math.sin(a) * 10.75, 5.8, Math.cos(a) * 10.75);
+      rib.rotation.y = a;
+      g.add(rib);
+    }
+
+    // Iconic corrugated dark-teal/silver crown roof
+    const crown = new THREE.Mesh(
+      new THREE.CylinderGeometry(11.4, 11.4, 2.2, 24),
+      stdMat(COLORS.rotundaRoof, { roughness: 0.45, metalness: 0.4 })
+    );
+    crown.position.y = 11.0;
+    crown.castShadow = true;
+    g.add(crown);
+
+    // Sawtooth crown rim fins
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const fin = new THREE.Mesh(
+        new THREE.BoxGeometry(0.85, 2.6, 0.45),
+        stdMat(0x889ea1)
+      );
+      fin.position.set(Math.sin(a) * 11.55, 11.15, Math.cos(a) * 11.55);
+      fin.rotation.y = a;
+      g.add(fin);
+    }
+
+    // PKO sign band
+    const pkoTex = createSignTexture('ROTUNDA PKO', '#1f3640', '#ffffff', {
+      width: 256,
+      height: 52,
+      font: '900 30px system-ui, sans-serif',
+    });
+    const sign = new THREE.Mesh(
+      new THREE.BoxGeometry(10.5, 2.1, 0.4),
+      new THREE.MeshBasicMaterial({ map: pkoTex })
+    );
+    sign.position.set(-7.6, 12.6, 7.6);
+    sign.rotation.y = -Math.PI / 4;
+    g.add(sign);
+
+    this.scene.add(g);
+    this.addCircleCollider(rx, rz, 12.0, 'rotunda');
+  }
+
+  buildPatelnia() {
+    // Sunken plaza "Patelnia" / Metro Centrum on NW side of Rondo Dmowskiego
+    const px = -24;
+    const pz = 34;
+    const rim = new THREE.Mesh(
+      new THREE.CylinderGeometry(7.2, 7.5, 0.65, 20),
+      stdMat(0xc5bdb0)
+    );
+    rim.position.set(px, 0.32, pz);
+    this.scene.add(rim);
+
+    const pit = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.6, 5.6, 0.72, 20),
+      stdMat(0x7c7974)
+    );
+    pit.position.set(px, 0.34, pz);
+    this.scene.add(pit);
+
+    // Classic red/white metro stair cover arch
+    addBox(this.scene, 4.2, 2.4, 2.8, px, 1.3, pz - 4.2, 0xd42b2b);
+    this.addCircleCollider(px, pz, 6.2, 'patelnia');
+  }
+
+  buildDworzecCentralny() {
+    // Dworzec Centralny (west of Emilii Plater, north of Al. Jerozolimskie)
+    const dx = -89;
+    const dz = 25;
+    const g = new THREE.Group();
+    g.position.set(dx, 0, dz);
+
+    // Glass hall body with glowing modern curtain-wall texture
+    addBox(g, 28, 10.5, 32, 0, 5.25, 0, getGlassTowerMaterial(0x5288a3, 2, 1));
+    // Warm entrance canopy apron facing Al. Jerozolimskie
+    addBox(g, 20, 0.8, 3.6, 0, 4.4, 17.5, 0x3b3835);
+    addBox(g, 14, 4.0, 0.4, 0, 2.0, 16.2, stdMat(0xffe19c, { emissive: 0xffb74d, emissiveIntensity: 0.35 }), { castShadow: false });
+    // Structural dark vertical fins
+    for (let z = -14; z <= 14; z += 5.6) {
+      addBox(g, 29, 10.8, 0.85, 0, 5.4, z, 0x3b3835);
+    }
+    // Iconic wide flat cantilevered dark overhanging roof + skylight ribs!
+    addBox(g, 33, 2.6, 37, 0, 11.4, 0, 0x3c3a37);
+    addBox(g, 33.4, 0.6, 37.4, 0, 12.9, 0, 0x7a7670);
+    for (let x = -11; x <= 11; x += 5.5) {
+      addBox(g, 1.4, 0.8, 32, x, 13.4, 0, 0x89c4d8, { castShadow: false });
+    }
+
+    // Glowing DWORZEC CENTRALNY roof signs
+    const dwTex = createSignTexture('DWORZEC CENTRALNY', '#1c242b', '#ffe066', {
+      width: 512,
+      height: 72,
+      font: '900 40px system-ui, sans-serif',
+    });
+    const dwMat = new THREE.MeshBasicMaterial({ map: dwTex });
+    addBox(g, 22, 2.8, 0.5, 0, 14.3, 17.6, dwMat, { castShadow: false });
+    addBox(g, 0.5, 2.8, 22, 15.8, 14.3, 0, dwMat, { castShadow: false });
+
+    this.scene.add(g);
+    this.addAABB(dx, dz, 31, 35, 'dworzec');
+  }
+
+  buildZloteTarasy() {
+    // Złote Tarasy wavy glass bubble canopy!
+    const zx = -89;
+    const zz = -20;
+    const g = new THREE.Group();
+    g.position.set(zx, 0, zz);
+
+    // Solid base mall block with glowing arcade storefronts
+    addBox(g, 28, 11, 32, 0, 5.5, 0, getGlassTowerMaterial(0x6e8594, 2, 1));
+    addBox(g, 28.4, 4.4, 32.4, 0, 2.2, 0, getShopArcadeMaterial(0x3a4a57, 2), { castShadow: false });
+
+    // Iconic undulating wavy glass dome bubbles with silver geodesic rib grid
+    const domeMat = getGlassTowerMaterial(0x7dd3eb, 2, 1);
+    const ribMat = stdMat(0xdce5eb, { roughness: 0.35, metalness: 0.65 });
+    const domes = [
+      [-6, 12.5, -7, 7.5],
+      [6, 14.2, -5, 8.2],
+      [-5, 13.8, 7, 7.8],
+      [6, 12.2, 8, 6.8],
+      [0, 16.5, 0, 8.8],
+    ];
+    for (const [bx, by, bz, r] of domes) {
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(r, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        domeMat
+      );
+      dome.position.set(bx, by - 4.2, bz);
+      dome.scale.set(1, 0.65, 1);
+      dome.castShadow = true;
+      g.add(dome);
+      const wire = new THREE.Mesh(
+        new THREE.SphereGeometry(r + 0.14, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        new THREE.MeshBasicMaterial({ color: 0xe6eff5, wireframe: true, transparent: true, opacity: 0.45 })
+      );
+      wire.position.set(bx, by - 4.2, bz);
+      wire.scale.set(1, 0.65, 1);
+      g.add(wire);
+    }
+
+    // Golden Złote Tarasy accent sign
+    const ztTex = createSignTexture('ZŁOTE TARASY', '#263238', '#ffd54f', {
+      width: 384,
+      height: 64,
+      font: '900 38px system-ui, sans-serif',
+    });
+    const ztMat = new THREE.MeshBasicMaterial({ map: ztTex });
+    addBox(g, 16, 2.5, 0.45, 0, 10.6, 16.4, ztMat, { castShadow: false });
+
+    this.scene.add(g);
+    this.addAABB(zx, zz, 29, 33, 'zlote_tarasy');
+  }
+
+  buildNovotel() {
+    // Iconic Novotel Warszawa Centrum tall slim striped tower (SE of Rondo Dmowskiego)
+    const nx = 36;
+    const nz = 98;
+    const g = new THREE.Group();
+    g.position.set(nx, 0, nz);
+
+    // Podium with illuminated hotel lobby arcade
+    addBox(g, 24, 5.5, 20, 0, 2.75, 0, getShopArcadeMaterial(0x2d484d, 2));
+    // Tall slender horizontal-striped slab with crisp teal/white texture
+    addBox(g, 16.5, 44.5, 28, 0, 27.7, 0, getNovotelMaterial());
+    // Side concrete structural fins
+    addBox(g, 17.2, 45.2, 1.4, 0, 28, -14.0, 0xd8e0e3, { castShadow: false });
+    addBox(g, 17.2, 45.2, 1.4, 0, 28, 14.0, 0xd8e0e3, { castShadow: false });
+    // Roof mechanical box + glowing NOVOTEL signs on both north & south faces
+    addBox(g, 10, 4.2, 18, 0, 52.2, 0, 0xcad3d8);
+    const nvTex = createSignTexture('NOVOTEL', '#0b3556', '#ffffff', {
+      width: 256,
+      height: 56,
+      font: '900 38px system-ui, sans-serif',
+    });
+    const nvMat = new THREE.MeshBasicMaterial({ map: nvTex });
+    addBox(g, 12, 3.0, 0.5, 0, 52.2, -14.3, nvMat, { castShadow: false });
+    addBox(g, 12, 3.0, 0.5, 0, 52.2, 14.3, nvMat, { castShadow: false });
+
+    this.scene.add(g);
+    this.addAABB(nx, nz, 24, 28, 'novotel');
+  }
+
+  buildParkSwietokrzyski() {
+    // Park Świętokrzyski (just north of PKiN, south of Świętokrzyska)
+    const cx = -36;
+    const cz = -62;
+    const w = 44;
+    const d = 34;
+
+    const lawn = new THREE.Mesh(
+      new THREE.BoxGeometry(w, 0.25, d),
+      stdMat(COLORS.grass, { roughness: 0.95 })
+    );
+    lawn.position.set(cx, 0.1, cz);
+    lawn.receiveShadow = true;
+    this.scene.add(lawn);
+
+    // Cross gravel paths (wide enough to cut right through during chases!)
+    addBox(this.scene, w, 0.28, 6.5, cx, 0.12, cz, COLORS.parkPath, { castShadow: false });
+    addBox(this.scene, 6.5, 0.28, d, cx, 0.12, cz, COLORS.parkPath, { castShadow: false });
+
+    // Central park fountain
+    const rim = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.2, 5.5, 0.9, 16),
+      stdMat(0xd5cec2)
+    );
+    rim.position.set(cx, 0.45, cz);
+    this.scene.add(rim);
+
+    const water = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.4, 4.4, 0.95, 16),
+      stdMat(COLORS.waterLight, { roughness: 0.2 })
+    );
+    water.position.set(cx, 0.48, cz);
+    this.scene.add(water);
+
+    // Animated fountain jet cubes
+    for (let i = 0; i < 6; i++) {
+      const drop = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 0.65, 0.65),
+        stdMat(0xe6f7ff, { transparent: true, opacity: 0.85 })
+      );
+      drop.position.set(cx, 1.2 + i * 0.5, cz);
+      this.scene.add(drop);
+      this.fountainDrops.push({ mesh: drop, phase: i * 1.05, cx, cz });
+    }
+
+    this.addCircleCollider(cx, cz, 5.3, 'fountain');
+  }
+
+  buildWolaSkyscrapers() {
+    // Sleek glass skyline between Al. Jana Pawła II (-115) and Towarowa (-178)
+    const towers = [
+      // Varso-inspired ultra-tall spire tower
+      { x: -146, z: 22, w: 24, d: 24, h: 92, color: 0x4f7d99, spire: 28, style: 'stepped' },
+      // InterContinental-inspired slotted tower
+      { x: -146, z: -26, w: 26, d: 22, h: 68, color: 0x6f98ab, style: 'slot' },
+      // Warsaw Financial Center / Rondo ONZ glass box
+      { x: -146, z: -64, w: 24, d: 22, h: 58, color: 0x3b6078, style: 'box' },
+      // Modern angular tower north of Świętokrzyska
+      { x: -146, z: -124, w: 26, d: 26, h: 64, color: 0x5c8aa3, style: 'stepped' },
+      // South Wola glass towers
+      { x: -146, z: 102, w: 24, d: 26, h: 52, color: 0x668ca1, style: 'box' },
+      { x: -146, z: 172, w: 26, d: 22, h: 42, color: 0x7b96a8, style: 'box' },
+      // Far west towers (Towarowa edge backdrop)
+      { x: -206, z: -10, w: 24, d: 34, h: 48, color: 0x547285, style: 'box' },
+      { x: -206, z: 102, w: 24, d: 32, h: 44, color: 0x7e8f9c, style: 'stepped' },
+      { x: -206, z: -124, w: 24, d: 30, h: 38, color: 0x687e8c, style: 'box' },
+    ];
+
+    for (const t of towers) {
+      const g = new THREE.Group();
+      g.position.set(t.x, 0, t.z);
+
+      const wallMat = getGlassTowerMaterial(t.color, 1, Math.max(2, Math.round(t.h / 24)));
+      const wallMatAlt = getGlassTowerMaterial(0x7ca7bd, 1, Math.max(2, Math.round(t.h / 24)));
+
+      if (t.style === 'slot') {
+        addBox(g, t.w, t.h, t.d * 0.38, 0, t.h / 2, -t.d * 0.3, wallMat);
+        addBox(g, t.w, t.h * 0.92, t.d * 0.38, 0, t.h * 0.46, t.d * 0.3, wallMatAlt);
+        // Dramatic structural stilts at bottom
+        addBox(g, 3.2, 10, t.d * 0.9, -t.w * 0.32, 5, 0, 0xcdd4d9);
+        addBox(g, 3.2, 10, t.d * 0.9, t.w * 0.32, 5, 0, 0xcdd4d9);
+        addBox(g, t.w, 8, t.d * 0.32, 0, t.h - 4, 0, 0x3b4d57);
+        // Subtle cyan crown accent bar
+        addBox(g, t.w + 0.3, 0.8, t.d + 0.3, 0, t.h + 0.2, 0, stdMat(0x80e5ff, { emissive: 0x33c9ff, emissiveIntensity: 0.6 }), { castShadow: false });
+      } else {
+        addBox(g, t.w, t.h, t.d, 0, t.h / 2, 0, wallMat);
+        // Lobby glass podium
+        addBox(g, t.w + 1.4, 5.2, t.d + 1.4, 0, 2.6, 0, getShopArcadeMaterial(0x2a3b47, 2), { castShadow: false });
+        // Corner vertical structural fins for crisp architectural silhouette
+        for (const [fx, fz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          addBox(g, 1.3, t.h, 1.3, fx * (t.w / 2 - 0.1), t.h / 2, fz * (t.d / 2 - 0.1), 0xdce4e8, { castShadow: false });
+        }
+        if (t.style === 'stepped') {
+          addBox(g, t.w * 0.72, 12, t.d * 0.72, 0, t.h + 6, 0, wallMatAlt);
+          addBox(g, t.w * 0.74, 0.8, t.d * 0.74, 0, t.h + 12.1, 0, stdMat(0x8fe8ff, { emissive: 0x4cc9f0, emissiveIntensity: 0.55 }), { castShadow: false });
+        } else {
+          // Rooftop AC penthouse unit
+          addBox(g, t.w * 0.45, 3.2, t.d * 0.45, 0, t.h + 1.6, 0, 0x8d9aa3, { castShadow: false });
+        }
+        if (t.spire) {
+          addBox(g, 1.1, t.spire, 1.1, 0, t.h + 12 + t.spire / 2, 0, 0xd8e0e6, { castShadow: false });
+          addBox(g, 1.3, 1.3, 1.3, 0, t.h + 12 + t.spire, 0, stdMat(0xff3333, { emissive: 0xff2222, emissiveIntensity: 1.4 }), { castShadow: false });
+        }
+      }
+
+      this.scene.add(g);
+      this.addAABB(t.x, t.z, t.w + 1, t.d + 1, 'skyscraper');
+    }
+  }
+
+  buildKamieniceDistricts() {
+    // Authentic pastel & ochre Warsaw tenement blocks with playful Polish shop signs!
+    const wallPalette = [0xe8d6ba, 0xd9a78b, 0xebd9a7, 0xd9c2a3, 0xcfd4d6, 0xdba89a, 0xe2ceb0];
+    const roofPalette = [0x8c4a3e, 0x5c666d, 0x7d4c3e, 0x4f5a61];
+    const shops = [
+      { text: 'ŻABECZKA', bg: '#0c7c3b', fg: '#ffd400' },
+      { text: 'PIEKARNIA', bg: '#5d3a1a', fg: '#ffe4b5' },
+      { text: 'KEBAB KING', bg: '#c0392b', fg: '#ffffff' },
+      { text: 'KAWIARNIA', bg: '#3e2723', fg: '#f8d7a0' },
+      { text: 'KANTOR', bg: '#154360', fg: '#f1c40f' },
+      { text: 'APTEKA', bg: '#1e8449', fg: '#ffffff' },
+      { text: 'BAR MLECZNY', bg: '#2874a6', fg: '#f9e79f' },
+      { text: 'KSIĘGARNIA', bg: '#6e2c00', fg: '#fbeee6' },
+    ];
+
+    const blocks = [
+      // Marszałkowska - Krucza (east of Marszałkowska, north of Rotunda)
+      { x: 38, z: -26, w: 34, d: 34, h: 24, shopIdx: 0 },
+      { x: 38, z: -66, w: 34, d: 28, h: 28, shopIdx: 1 },
+      { x: 38, z: -125, w: 34, d: 34, h: 30, shopIdx: 2 },
+      // Krucza - Nowy Świat
+      { x: 105, z: 22, w: 32, d: 36, h: 22, shopIdx: 3 },
+      { x: 105, z: -28, w: 32, d: 34, h: 20, shopIdx: 4 },
+      { x: 105, z: -68, w: 32, d: 26, h: 24, shopIdx: 5 },
+      { x: 105, z: -125, w: 32, d: 32, h: 26, shopIdx: 6 },
+      { x: 105, z: 102, w: 32, d: 36, h: 23, shopIdx: 7 },
+      { x: 105, z: 172, w: 32, d: 32, h: 21, shopIdx: 0 },
+      // Nowy Świat - Bulwary Wiślane
+      { x: 165, z: 14, w: 28, d: 34, h: 19, shopIdx: 1 },
+      { x: 165, z: -34, w: 28, d: 34, h: 22, shopIdx: 3 },
+      { x: 165, z: -124, w: 28, d: 34, h: 20, shopIdx: 2 },
+      { x: 165, z: 104, w: 28, d: 34, h: 21, shopIdx: 4 },
+      { x: 165, z: 172, w: 28, d: 30, h: 18, shopIdx: 5 },
+      // North of Świętokrzyska (central & west)
+      { x: -36, z: -125, w: 38, d: 32, h: 32, shopIdx: 6 },
+      { x: -89, z: -125, w: 28, d: 32, h: 27, shopIdx: 7 },
+      { x: -89, z: -62, w: 28, d: 26, h: 25, shopIdx: 1 },
+      // South-west between Emilii Plater & JP2
+      { x: -89, z: 102, w: 28, d: 36, h: 24, shopIdx: 2 },
+      { x: -89, z: 172, w: 28, d: 32, h: 22, shopIdx: 0 },
+    ];
+
+    blocks.forEach((b, idx) => {
+      const g = new THREE.Group();
+      g.position.set(b.x, 0, b.z);
+
+      const wallColor = wallPalette[idx % wallPalette.length];
+      const roofColor = roofPalette[idx % roofPalette.length];
+
+      // Main kamienica massing with rich multi-pane Warsaw window texture
+      const kamMat = getKamienicaMaterial(wallColor, {
+        seed: idx * 97 + 13,
+        repeatX: Math.max(1, Math.round(b.w / 18)),
+        repeatY: Math.max(1, Math.round(b.h / 16)),
+      });
+      addBox(g, b.w, b.h, b.d, 0, b.h / 2, 0, kamMat);
+
+      // Stone cornice belt + steep mansard roof cap
+      addBox(g, b.w + 1.1, 1.1, b.d + 1.1, 0, b.h + 0.4, 0, 0xe8dfd0, { castShadow: false });
+      addBox(g, b.w + 0.8, 1.4, b.d + 0.8, 0, b.h + 1.4, 0, roofColor);
+      addBox(g, b.w * 0.82, 2.5, b.d * 0.82, 0, b.h + 3.0, 0, roofColor);
+
+      // Dormer windows (lukarny) & brick chimneys on kamienica roof!
+      for (let ox = -b.w * 0.28; ox <= b.w * 0.28; ox += b.w * 0.28) {
+        addBox(g, 2.2, 1.6, 2.2, ox, b.h + 2.8, b.d * 0.36, 0xece3d4, { castShadow: false });
+        addBox(g, 1.2, 1.0, 0.25, ox, b.h + 2.75, b.d * 0.36 + 1.12, 0x2c4252, { castShadow: false });
+      }
+      addBox(g, 1.6, 3.2, 1.6, -b.w * 0.22, b.h + 5.1, -b.d * 0.14, 0x9b4f3f, { castShadow: false });
+      addBox(g, 1.4, 2.6, 1.4, b.w * 0.24, b.h + 4.8, b.d * 0.1, 0x8f483a, { castShadow: false });
+
+      // Protruding Warsaw balconies with flower boxes (pelargonie!)
+      for (let by = 9.5; by < b.h - 4; by += 7.5) {
+        for (const bx of [-b.w * 0.24, b.w * 0.24]) {
+          addBox(g, 4.6, 0.32, 1.45, bx, by, b.d / 2 + 0.65, 0xd8d0c2, { castShadow: false });
+          addBox(g, 4.6, 0.9, 0.18, bx, by + 0.55, b.d / 2 + 1.32, 0x363a40, { castShadow: false });
+          addBox(g, 2.2, 0.35, 0.4, bx, by + 0.98, b.d / 2 + 1.3, 0xd4403f, { castShadow: false });
+        }
+      }
+
+      // Ground-floor glowing shopfront arcade band
+      addBox(g, b.w + 0.3, 4.8, b.d + 0.3, 0, 2.4, 0, getShopArcadeMaterial(0x3a3d42, 2), { castShadow: false });
+
+      // Vivid Polish storefront sign + colorful awning (markiza) on street-facing sides
+      const shop = shops[b.shopIdx % shops.length];
+      const tex = createSignTexture(shop.text, shop.bg, shop.fg, {
+        width: 256,
+        height: 56,
+        font: '900 32px system-ui, sans-serif',
+      });
+      const signMat = new THREE.MeshBasicMaterial({ map: tex });
+      addBox(g, 11.5, 2.1, 0.35, 0, 5.2, b.d / 2 + 0.28, signMat, { castShadow: false });
+      addBox(g, 11.8, 0.35, 1.9, 0, 3.85, b.d / 2 + 1.0, shop.bg, { castShadow: false });
+      addBox(g, 0.35, 2.1, 11.5, b.w / 2 + 0.28, 5.2, 0, signMat, { castShadow: false });
+      addBox(g, 1.9, 0.35, 11.8, b.w / 2 + 1.0, 3.85, 0, shop.bg, { castShadow: false });
+
+      this.scene.add(g);
+      this.addAABB(b.x, b.z, b.w + 0.6, b.d + 0.6, 'building');
+    });
+  }
+
+  buildMDMSouth() {
+    // Marszałkowska Dzielnica Mieszkaniowa (south of Rondo Dmowskiego!)
+    const mdmMat = getMDMMaterial(2, 2);
+    const blocks = [
+      { x: -36, z: 102, w: 36, d: 36, h: 28 },
+      { x: -36, z: 172, w: 36, d: 32, h: 26 },
+      { x: 38, z: 172, w: 34, d: 32, h: 26 },
+    ];
+    for (const b of blocks) {
+      const g = new THREE.Group();
+      g.position.set(b.x, 0, b.z);
+      addBox(g, b.w, b.h, b.d, 0, b.h / 2, 0, mdmMat);
+      // Classic MDM heavy cornice + attic balustrade parapet
+      addBox(g, b.w + 1.8, 2.0, b.d + 1.8, 0, b.h + 1.0, 0, 0xcab89d);
+      addBox(g, b.w + 0.6, 1.8, b.d + 0.6, 0, b.h + 2.6, 0, 0xe8dfd0, { castShadow: false });
+      // Ground-floor illuminated arcade base with monumental stone pillars
+      addBox(g, b.w + 0.4, 6.2, b.d + 0.4, 0, 3.1, 0, getShopArcadeMaterial(0x524b41, 3), { castShadow: false });
+      for (let px = -b.w / 2 + 2; px <= b.w / 2 - 2; px += 6) {
+        addBox(g, 1.4, 6.6, 1.4, px, 3.3, b.d / 2 + 0.7, 0xded2bc);
+        addBox(g, 1.4, 6.6, 1.4, px, 3.3, -b.d / 2 - 0.7, 0xded2bc);
+      }
+      this.scene.add(g);
+      this.addAABB(b.x, b.z, b.w + 0.8, b.d + 0.8, 'mdm');
+    }
+
+    // Classic Warsaw street-name signs (blue & red Warsaw Municipal Signage System!)
+    const plaques = [
+      { text: 'ul. Marszałkowska', x: -16.5, z: 95, rot: 0 },
+      { text: 'Al. Jerozolimskie', x: -24, z: 76.5, rot: Math.PI / 2 },
+      { text: 'ul. Nowy Świat', x: 123, z: 28, rot: 0 },
+      { text: 'ul. Świętokrzyska', x: -18, z: -79, rot: Math.PI / 2 },
+    ];
+    for (const pl of plaques) {
+      const tex = createSignTexture(pl.text, '#12468f', '#ffffff', {
+        width: 256,
+        height: 48,
+        border: '#d42b2b',
+        borderWidth: 6,
+        font: 'bold 26px system-ui, sans-serif',
+      });
+      const sign = new THREE.Mesh(
+        new THREE.BoxGeometry(4.8, 0.9, 0.16),
+        new THREE.MeshBasicMaterial({ map: tex })
+      );
+      sign.position.set(pl.x, 4.4, pl.z);
+      sign.rotation.y = pl.rot;
+      this.scene.add(sign);
+      addBox(this.scene, 0.18, 4.2, 0.18, pl.x, 2.1, pl.z, 0x2c3238, { castShadow: false });
+    }
+  }
+
+  buildPerimeterAndBackdrop() {
+    // Neat concrete city barriers enclosing playable area (except bridge & riverside where you can splash into Wisła!)
+    const barMat = stdMat(0xc5c9ce);
+    const walls = [
+      // North perimeter
+      { cx: 5, cz: -176, w: 420, d: 3 },
+      // South perimeter
+      { cx: 5, cz: 222, w: 420, d: 3 },
+      // West perimeter
+      { cx: -222, cz: 23, w: 3, d: 400 },
+      // East edge of Most Poniatowskiego (stop driving off into Praga void)
+      { cx: 280, cz: 60, w: 3, d: 30 },
+    ];
+    for (const wl of walls) {
+      addBox(this.scene, wl.w, 1.8, wl.d, wl.cx, 0.9, wl.cz, barMat);
+      this.addAABB(wl.cx, wl.cz, wl.w, wl.d, 'perimeter');
+    }
+
+    // Outer backdrop trees & low buildings for lush horizon
+    for (let x = -205; x <= 195; x += 28) {
+      const nTree = createPropMesh('tree');
+      nTree.position.set(x, 0, -186);
+      this.scene.add(nTree);
+      const sTree = createPropMesh('tree');
+      sTree.position.set(x, 0, 232);
+      this.scene.add(sTree);
+    }
+  }
+
+  spawnProp(kind, x, z, rotY = 0, radius = 0.7) {
+    const mesh = createPropMesh(kind);
+    mesh.position.set(x, 0, z);
+    mesh.rotation.y = rotY;
+    this.scene.add(mesh);
+    this.props.push({
+      mesh,
+      x,
+      z,
+      origX: x,
+      origZ: z,
+      origRotY: rotY,
+      r: radius,
+      alive: true,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      rx: 0,
+      ry: 0,
+      rz: 0,
+      kind,
+      life: 0,
+    });
+  }
+
+  buildStreetProps() {
+    // Marszałkowska street lamps & ZTM bus stops
+    for (let z = -140; z <= 185; z += 26) {
+      if (Math.abs(z - 60) < 36) continue;
+      this.spawnProp('lamp', -15.5, z, 0, 0.45);
+      this.spawnProp('lamp', 15.5, z, Math.PI, 0.45);
+      if (z % 52 === 0) {
+        this.spawnProp('bus_stop', -16.8, z + 10, Math.PI / 2, 1.4);
+      }
+    }
+
+    // Aleje Jerozolimskie lamps, kiosks & bins
+    for (let x = -160; x <= 185; x += 28) {
+      if (Math.abs(x) < 36 || Math.abs(x - 135) < 30) continue;
+      this.spawnProp('lamp', x, 44.5, -Math.PI / 2, 0.45);
+      this.spawnProp('lamp', x, 75.5, Math.PI / 2, 0.45);
+      if (Math.abs(x) === 56 || Math.abs(x) === 84) {
+        this.spawnProp('kiosk', x + 5, 42.5, 0, 1.3);
+      }
+      this.spawnProp('bin', x + 7, 76.2, 0, 0.45);
+    }
+
+    // Plac Defilad around PKiN: benches, lamps, trees, metro 'M' totems!
+    this.spawnProp('metro_sign', -16.5, 41, 0, 0.65);
+    this.spawnProp('metro_sign', 17.5, 36, 0, 0.65);
+    this.spawnProp('metro_sign', -71, 41, 0, 0.65);
+    for (const bx of [-52, -20]) {
+      for (let bz = -30; bz <= 28; bz += 18) {
+        this.spawnProp('bench', bx, bz, Math.PI / 2, 0.9);
+        this.spawnProp('bin', bx, bz + 3.2, 0, 0.4);
+      }
+    }
+
+    // Trees lining Park Świętokrzyski
+    for (let x = -54; x <= -18; x += 9) {
+      this.spawnProp('tree', x, -75, Math.random() * 6, 1.0);
+      this.spawnProp('tree', x, -48, Math.random() * 6, 1.0);
+    }
+    this.spawnProp('tree', -50, -62, 0, 1.0);
+    this.spawnProp('tree', -22, -62, 0, 1.0);
+    this.spawnProp('bench', -43, -55, 0.5, 0.9);
+    this.spawnProp('bench', -29, -69, -2.5, 0.9);
+
+    // Cafe umbrellas along Nowy Świat!
+    for (let z = -60; z <= 150; z += 22) {
+      if (Math.abs(z - 60) < 30) continue;
+      this.spawnProp('umbrella', 123, z, 0, 0.9);
+      this.spawnProp('umbrella', 147, z + 6, 0, 0.9);
+    }
+
+    // Traffic lights at key intersections
+    const tls = [
+      [-115, -92], [-115, 60], [-115, 140],
+      [0, -92], [0, 140],
+      [74, 60], [74, -92],
+      [194, 60], [194, 140],
+    ];
+    for (const [ix, iz] of tls) {
+      this.spawnProp('traffic_light', ix + 13, iz + 13, Math.PI, 0.45);
+      this.spawnProp('traffic_light', ix - 13, iz - 13, 0, 0.45);
+    }
+
+    // Hydrants & bollards along Bulwary Wiślane riverside edge
+    for (let z = -150; z <= 190; z += 14) {
+      if (Math.abs(z - BRIDGE.z) < 16) continue;
+      this.spawnProp('bollard', WORLD.RIVER_START_X - 7, z, 0, 0.4);
+      if (z % 28 === 0) {
+        this.spawnProp('tree', WORLD.RIVER_START_X - 9, z + 7, 0, 1.0);
+      }
+    }
+    this.spawnProp('hydrant', 16, 44, 0, 0.4);
+    this.spawnProp('hydrant', -16, 76, 0, 0.4);
+    this.spawnProp('hydrant', 62, 44, 0, 0.4);
+  }
+
+  resetProps() {
+    for (const p of this.props) {
+      p.alive = true;
+      p.x = p.origX;
+      p.z = p.origZ;
+      p.vx = p.vy = p.vz = 0;
+      p.rx = p.ry = p.rz = 0;
+      p.life = 0;
+      p.mesh.visible = true;
+      p.mesh.position.set(p.origX, 0, p.origZ);
+      p.mesh.rotation.set(0, p.origRotY, 0);
+    }
+  }
+
+  update(dt, time) {
+    // Animate Wisła water ripples
+    for (const strip of this.waterMeshes) {
+      strip.position.z += dt * 4.5;
+      if (strip.position.z > 240) strip.position.z = -220;
+    }
+
+    // Blink PKiN spire aviation beacon
+    if (this.beaconMesh) {
+      this.beaconMesh.visible = Math.sin(time * 4.5) > 0;
+    }
+
+    // Animate Park Świętokrzyski fountain droplets
+    for (const d of this.fountainDrops) {
+      const t = (time * 1.9 + d.phase) % 1;
+      const a = d.phase * 2.1;
+      d.mesh.position.set(
+        d.cx + Math.cos(a) * t * 2.8,
+        0.95 + Math.sin(t * Math.PI) * 3.8,
+        d.cz + Math.sin(a) * t * 2.8
+      );
+    }
+
+    // Animate flying smashed props
+    for (const p of this.props) {
+      if (!p.alive && p.life > 0) {
+        p.life -= dt;
+        p.vy -= 30 * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.mesh.rotation.x += p.rx * dt;
+        p.mesh.rotation.y += p.ry * dt;
+        p.mesh.rotation.z += p.rz * dt;
+        if (p.mesh.position.y < 0.2) {
+          p.mesh.position.y = 0.2;
+          p.vy = -p.vy * 0.35;
+          p.vx *= 0.72;
+          p.vz *= 0.72;
+        }
+        if (p.life <= 0) {
+          p.mesh.visible = false;
+        }
+      }
+    }
+  }
+}
