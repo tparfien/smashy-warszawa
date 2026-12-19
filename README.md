@@ -17,10 +17,12 @@ Arcade'owa gra pościgowa 3D w stylu **Smashy Road: Wanted**, osadzona w rozpozn
 - **W / A / S / D** lub **strzałki** — jazda
 - **Spacja** — drift / hamulec ręczny
 - **Shift** — Turbo
+- **M** (lub kliknięcie minimapy) — powiększ mapę Centrum Warszawy i zapauzuj grę
 - **AUTO-GAZ** — przełącznik w prawym górnym rogu (styl Smashy Road jedną ręką)
 - **P / Esc** — pauza
-- **M** — wycisz / włącz dźwięk
+- **N** — wycisz / włącz dźwięk
 - **Enter / R** — szybki restart po zakończeniu rundy
+- Na telefonie: duże przyciski dotykowe (`◀ ▶` z przesuwaniem kciuka, `GAZ`, `HAM`, `DRIFT`, `⚡ TURBO`)
 
 ## Poziomy pościgu (1–5 ★)
 1. ★ **Patrol** — radiowozy Policji na sygnale

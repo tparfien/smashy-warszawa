@@ -21,6 +21,7 @@ export class WarsawWorld {
     this.props = []; // Smashable props: { mesh, x, z, r, alive, vx, vy, vz, rx, ry, rz, kind, life }
     this.waterMeshes = [];
     this.beaconMesh = null;
+    this.workBeacons = [];
     this.fountainDrops = [];
 
     this.buildGroundAndRoads();
@@ -35,6 +36,7 @@ export class WarsawWorld {
     this.buildParkSwietokrzyski();
     this.buildWolaSkyscrapers();
     this.buildKamieniceDistricts();
+    this.buildBiedronka();
     this.buildMDMSouth();
     this.buildPerimeterAndBackdrop();
     this.buildStreetProps();
@@ -850,7 +852,7 @@ export class WarsawWorld {
       { x: 105, z: -28, w: 32, d: 34, h: 9.8, shopIdx: 4 },
       { x: 105, z: -68, w: 32, d: 26, h: 11.5, shopIdx: 5 },
       { x: 105, z: -125, w: 32, d: 32, h: 12, shopIdx: 6 },
-      { x: 105, z: 102, w: 32, d: 36, h: 11, shopIdx: 7 },
+      // (105, 102) reserved for standalone BIEDRONKA supermarket!
       { x: 105, z: 172, w: 32, d: 32, h: 10, shopIdx: 0 },
       // Nowy Świat - Bulwary Wiślane
       { x: 165, z: 14, w: 28, d: 34, h: 9.5, shopIdx: 1 },
@@ -930,6 +932,92 @@ export class WarsawWorld {
     });
   }
 
+  buildBiedronka() {
+    // Iconic standalone Biedronka supermarket (between Krucza & Nowy Świat, right south of Al. Jerozolimskie & Palma!)
+    const bx = 105;
+    const bz = 102;
+    const g = new THREE.Group();
+    g.position.set(bx, 0, bz);
+
+    // Drivable customer parking lot apron with painted white spaces
+    addBox(g, 38, 0.08, 42, 0, 0.03, 0, getAsphaltMaterial(2, 2), { castShadow: false });
+    for (let px = -12; px <= 12; px += 6) {
+      addBox(g, 0.3, 0.1, 6.2, px, 0.04, 13.5, 0xf2f2f2, { castShadow: false });
+    }
+    // Small shopping cart shelter on the west edge of the parking lot
+    addBox(g, 3.2, 2.2, 6.4, -14.5, 1.1, 13.5, 0xe01b24, { castShadow: false });
+    addBox(g, 3.0, 1.8, 6.0, -14.5, 1.0, 13.5, 0xd8e2e8, { transparent: true, opacity: 0.5, castShadow: false });
+    // Red parked shopping carts detail
+    addBox(g, 1.0, 0.9, 1.2, -14.5, 0.55, 12.2, 0xbec5cc, { castShadow: false });
+    addBox(g, 1.0, 0.9, 1.2, -14.5, 0.55, 14.0, 0xbec5cc, { castShadow: false });
+
+    // Main yellow Biedronka hall (low Smashy-Road friendly height!)
+    addBox(g, 28, 7.2, 20, 0, 3.6, -5.5, 0xffd400);
+    // Iconic red roof fascia band
+    addBox(g, 29.0, 1.9, 21.0, 0, 7.6, -5.5, 0xe01b24);
+    addBox(g, 27.6, 0.5, 19.6, 0, 8.7, -5.5, 0xb8141c, { castShadow: false });
+    // Rooftop ventilation units
+    addBox(g, 3.8, 1.4, 2.8, -6, 9.4, -7, 0xd2d8de, { castShadow: false });
+    addBox(g, 3.2, 1.2, 2.6, 7, 9.3, -4, 0xc3cbd2, { castShadow: false });
+
+    // Glass sliding entrance facing south parking & north facade glow
+    addBox(g, 10.5, 3.8, 0.4, 0, 1.9, 4.6, 0x2c4252, { castShadow: false });
+    addBox(g, 12.5, 0.45, 2.8, 0, 4.0, 5.8, 0xe01b24, { castShadow: false });
+    addBox(g, 0.4, 3.4, 8.5, 14.1, 1.7, -5.5, 0x2c4252, { castShadow: false });
+
+    // Custom Biedronka sign canvas with red-black ladybug dots!
+    const makeBiedronkaTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 384;
+      c.height = 84;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffd400';
+      ctx.fillRect(0, 0, 384, 84);
+      ctx.strokeStyle = '#e01b24';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, 376, 76);
+
+      // Cute stylized ladybug icon on the left
+      ctx.fillStyle = '#e01b24';
+      ctx.beginPath();
+      ctx.arc(44, 44, 23, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#181818';
+      ctx.beginPath();
+      ctx.arc(44, 24, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(42, 28, 4, 38);
+      ctx.beginPath(); ctx.arc(34, 40, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(54, 40, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(36, 54, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(52, 54, 3.5, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = '#e01b24';
+      ctx.font = '900 44px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Biedronka', 226, 44);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+    const bMat = new THREE.MeshBasicMaterial({ map: makeBiedronkaTex() });
+    // Sign visible from South (parking), North (Al. Jerozolimskie / Palma!), and East (Nowy Świat)!
+    addBox(g, 19, 4.1, 0.45, 0, 6.2, 5.2, bMat, { castShadow: false });
+    addBox(g, 19, 4.1, 0.45, 0, 6.2, -16.1, bMat, { castShadow: false });
+    addBox(g, 0.45, 3.8, 16, 14.55, 6.2, -5.5, bMat, { castShadow: false });
+    addBox(g, 0.45, 3.8, 16, -14.55, 6.2, -5.5, bMat, { castShadow: false });
+
+    // Tall yellow-red pole pylon sign facing Al. Jerozolimskie corner!
+    addBox(g, 0.65, 11, 0.65, 15.5, 5.5, 16.5, 0x3b4048);
+    addBox(g, 6.8, 2.2, 0.7, 15.5, 10.6, 16.5, bMat, { castShadow: false });
+
+    this.scene.add(g);
+    // Keep collider tight to building hall so players can drift right across Biedronka's parking lot!
+    this.addAABB(bx, bz - 5.5, 29, 21, 'biedronka');
+  }
+
   buildMDMSouth() {
     // Marszałkowska Dzielnica Mieszkaniowa (south of Rondo Dmowskiego!)
     const mdmMat = getMDMMaterial(2, 1);
@@ -981,32 +1069,113 @@ export class WarsawWorld {
     }
   }
 
-  buildPerimeterAndBackdrop() {
-    // Neat concrete city barriers enclosing playable area (except bridge & riverside where you can splash into Wisła!)
-    const barMat = stdMat(0xc5c9ce);
-    const walls = [
-      // North perimeter
-      { cx: 5, cz: -176, w: 420, d: 3 },
-      // South perimeter
-      { cx: 5, cz: 222, w: 420, d: 3 },
-      // West perimeter
-      { cx: -222, cz: 23, w: 3, d: 400 },
-      // East edge of Most Poniatowskiego (stop driving off into Praga void)
-      { cx: 280, cz: 60, w: 3, d: 30 },
-    ];
-    for (const wl of walls) {
-      addBox(this.scene, wl.w, 1.8, wl.d, wl.cx, 0.9, wl.cz, barMat);
-      this.addAABB(wl.cx, wl.cz, wl.w, wl.d, 'perimeter');
+  buildRoadworksGate(cx, cz, width, rotY = 0, label = 'ROBOTY DROGOWE', withExcavator = false) {
+    const g = new THREE.Group();
+    g.position.set(cx, 0, cz);
+    g.rotation.y = rotY;
+
+    // Red-and-white striped U-20 barrier planks spanning the closed street!
+    const segW = 4.0;
+    const count = Math.max(2, Math.round(width / segW));
+    const startX = -((count - 1) * segW) / 2;
+    for (let i = 0; i < count; i++) {
+      const x = startX + i * segW;
+      // Legs
+      addBox(g, 0.25, 1.15, 0.65, x - 1.4, 0.58, 0, 0x2c3238);
+      addBox(g, 0.25, 1.15, 0.65, x + 1.4, 0.58, 0, 0x2c3238);
+      // Striped boards
+      addBox(g, 3.8, 0.42, 0.26, x, 1.25, 0, i % 2 === 0 ? 0xf5f5f5 : 0xd42b2b);
+      addBox(g, 3.8, 0.42, 0.26, x, 0.72, 0, i % 2 === 0 ? 0xd42b2b : 0xf5f5f5);
+      // Flashing amber warning lamp on every other barricade post
+      if (i % 2 === 0) {
+        const lampMat = new THREE.MeshBasicMaterial({ color: 0xffa500 });
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), lampMat);
+        lamp.position.set(x, 1.72, 0);
+        g.add(lamp);
+        this.workBeacons.push({ mat: lampMat, phase: i * 1.1 + cx * 0.05 });
+      }
+      // Traffic cone sitting in front of barrier
+      const coneX = x + (i % 2 === 0 ? 0.8 : -0.8);
+      addBox(g, 0.7, 0.14, 0.7, coneX, 0.07, 1.5, 0xe85a1a, { castShadow: false });
+      addBox(g, 0.46, 0.4, 0.46, coneX, 0.34, 1.5, 0xf26722, { castShadow: false });
+      addBox(g, 0.34, 0.2, 0.34, coneX, 0.62, 1.5, 0xffffff, { castShadow: false });
+      addBox(g, 0.2, 0.28, 0.2, coneX, 0.84, 1.5, 0xf26722, { castShadow: false });
     }
 
-    // Outer backdrop trees & low buildings for lush horizon
+    // Yellow warning sign board: ROBOTY DROGOWE / OBJAZD
+    const signTex = createSignTexture(label, '#ffd026', '#141a24', {
+      width: 320,
+      height: 64,
+      border: '#d42b2b',
+      borderWidth: 8,
+      font: '900 30px system-ui, sans-serif',
+    });
+    const signMat = new THREE.MeshBasicMaterial({ map: signTex });
+    addBox(g, 0.22, 3.2, 0.22, -width * 0.26, 1.6, -1.0, 0x3b4048);
+    addBox(g, 0.22, 3.2, 0.22, width * 0.26, 1.6, -1.0, 0x3b4048);
+    addBox(g, 6.2, 1.35, 0.22, 0, 2.85, -1.0, signMat, { castShadow: false });
+
+    // Optional voxel sand/gravel mound & mini yellow roadworks excavator behind closed major avenues!
+    if (withExcavator) {
+      // Gravel/sand mound
+      addBox(g, 6.5, 1.6, 4.5, -4.5, 0.8, -5.2, 0xc2b291, { castShadow: false });
+      addBox(g, 4.2, 1.2, 3.0, -4.5, 2.0, -5.2, 0xd4c5a3, { castShadow: false });
+      // Mini yellow excavator
+      const ex = new THREE.Group();
+      ex.position.set(4.0, 0, -5.8);
+      ex.rotation.y = -0.35;
+      addBox(ex, 2.6, 0.8, 3.8, 0, 0.4, 0, 0x222629);
+      addBox(ex, 2.4, 1.3, 2.8, 0, 1.35, -0.3, 0xf5b800);
+      addBox(ex, 1.5, 1.4, 1.5, -0.3, 2.45, -0.1, 0x2c3e50);
+      addBox(ex, 0.45, 2.8, 0.45, 0.5, 2.5, 1.6, 0xf5b800);
+      addBox(ex, 0.4, 0.45, 2.2, 0.5, 3.6, 2.5, 0xf5b800);
+      addBox(ex, 0.9, 0.8, 0.9, 0.5, 2.8, 3.6, 0x343a40);
+      g.add(ex);
+    }
+
+    this.scene.add(g);
+  }
+
+  buildPerimeterAndBackdrop() {
+    // Invisible boundary colliders at closed city exits + natural Warsaw roadworks barricades 🚧!
+    this.addAABB(5, -176, 420, 3, 'perimeter');
+    this.addAABB(5, 222, 420, 3, 'perimeter');
+    this.addAABB(-222, 23, 3, 400, 'perimeter');
+    this.addAABB(280, 60, 3, 30, 'perimeter');
+
+    // Close every North-South road exit with realistic roadworks!
+    for (const r of ROADS_NS) {
+      const major = r.id === 'marszalkowska' || r.id === 'jp2' || r.id === 'nowy_swiat';
+      this.buildRoadworksGate(r.x, -174.2, r.width + 2, 0, major ? 'ROBOTY DROGOWE' : 'OBJAZD', major);
+      this.buildRoadworksGate(r.x, 220.2, r.width + 2, Math.PI, major ? 'ROBOTY DROGOWE' : 'OBJAZD', major);
+    }
+
+    // Close every East-West road exit on the West edge + East side of Most Poniatowskiego!
+    for (const r of ROADS_EW) {
+      const major = r.id === 'jerozolimskie' || r.id === 'swietokrzyska';
+      this.buildRoadworksGate(-219.5, r.z, r.width + 2, Math.PI / 2, major ? 'ROBOTY DROGOWE' : 'OBJAZD', major);
+    }
+    this.buildRoadworksGate(278.5, BRIDGE.z, BRIDGE.width, -Math.PI / 2, 'REMONT MOSTU', true);
+
+    // Natural low hedges & sidewalk trees along perimeter between closed streets
     for (let x = -205; x <= 195; x += 28) {
+      const nearNS = ROADS_NS.some((r) => Math.abs(x - r.x) < r.width * 0.72);
+      if (!nearNS) {
+        addBox(this.scene, 14, 1.4, 2.2, x, 0.7, -176.5, 0x3b7a36, { castShadow: false });
+        addBox(this.scene, 14, 1.4, 2.2, x, 0.7, 222.5, 0x3b7a36, { castShadow: false });
+      }
       const nTree = createPropMesh('tree');
       nTree.position.set(x, 0, -186);
       this.scene.add(nTree);
       const sTree = createPropMesh('tree');
       sTree.position.set(x, 0, 232);
       this.scene.add(sTree);
+    }
+    for (let z = -155; z <= 200; z += 30) {
+      const nearEW = ROADS_EW.some((r) => Math.abs(z - r.z) < r.width * 0.72);
+      if (!nearEW) {
+        addBox(this.scene, 2.2, 1.4, 14, -222.5, 0.7, z, 0x3b7a36, { castShadow: false });
+      }
     }
   }
 
@@ -1134,6 +1303,12 @@ export class WarsawWorld {
     // Blink PKiN spire aviation beacon
     if (this.beaconMesh) {
       this.beaconMesh.visible = Math.sin(time * 4.5) > 0;
+    }
+
+    // Pulse orange roadworks warning beacons
+    for (const wb of this.workBeacons) {
+      const on = Math.sin(time * 5.2 + wb.phase) > 0.1;
+      wb.mat.color.setHex(on ? 0xffbb00 : 0x553300);
     }
 
     // Animate Park Świętokrzyski fountain droplets

@@ -473,6 +473,8 @@ export function createPropMesh(kind) {
     addBox(g, 0.85, 0.98, 0.58, 1.0, 0.55, 0, 0xd42b2b, { castShadow: false });
     addBox(g, 0.22, 0.35, 0.6, -1.45, 0.18, 0, 0x2c3035);
     addBox(g, 0.22, 0.35, 0.6, 1.45, 0.18, 0, 0x2c3035);
+    // Amber roadworks warning lamp mounted on top!
+    addBox(g, 0.34, 0.34, 0.34, 0, 1.2, 0, 0xffaa00, { emissive: 0xff8800, emissiveIntensity: 1.0, castShadow: false });
   } else if (kind === 'bus_stop') {
     // Warsaw yellow-red ZTM bus shelter
     addBox(g, 4.6, 0.18, 1.9, 0, 2.85, 0, 0xd42b2b);

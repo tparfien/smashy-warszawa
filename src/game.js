@@ -31,14 +31,20 @@ export class SmashyWarszawaGame {
     this.container = document.getElementById('game-container');
     this.minimapCanvas = document.getElementById('minimap');
     this.minimapCtx = this.minimapCanvas.getContext('2d');
+    this.bigMapCanvas = document.getElementById('big-map');
+    this.bigMapCtx = this.bigMapCanvas.getContext('2d');
 
     this.sound = new SoundEngine();
+
+    // Detect touch-capable mobile/tablet reliably
+    const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches;
+    if (isTouch) document.body.classList.add('is-touch');
 
     // Persistence
     this.save = this.loadSave();
     this.selectedVehicleId = this.save.selectedVehicleId || 'maluch';
 
-    // Game state: 'menu' | 'playing' | 'paused' | 'gameover'
+    // Game state: 'menu' | 'playing' | 'paused' | 'map' | 'gameover'
     this.state = 'menu';
     this.autoGas = false;
     this.keys = new Set();
@@ -622,7 +628,23 @@ export class SmashyWarszawaGame {
     return `${m}:${String(s).padStart(2, '0')}`;
   }
 
+  toggleMap() {
+    if (this.state === 'playing') {
+      this.state = 'map';
+      this.updateOverlays();
+      this.drawMapTo(this.bigMapCtx, this.bigMapCanvas.width, this.bigMapCanvas.height, true);
+    } else if (this.state === 'map') {
+      this.state = 'playing';
+      this.updateOverlays();
+    }
+  }
+
   togglePause() {
+    if (this.state === 'map') {
+      this.state = 'playing';
+      this.updateOverlays();
+      return;
+    }
     if (this.state === 'playing') {
       this.state = 'paused';
       this.updateOverlays();
@@ -642,6 +664,7 @@ export class SmashyWarszawaGame {
     document.getElementById('menu-overlay').classList.toggle('hidden', this.state !== 'menu');
     document.getElementById('hud').classList.toggle('hidden', this.state === 'menu');
     document.getElementById('pause-overlay').classList.toggle('hidden', this.state !== 'paused');
+    document.getElementById('map-overlay').classList.toggle('hidden', this.state !== 'map');
     document.getElementById('gameover-overlay').classList.toggle('hidden', this.state !== 'gameover');
   }
 
@@ -714,7 +737,9 @@ export class SmashyWarszawaGame {
         this.startGame();
       } else if (code === 'KeyP' || code === 'Escape') {
         this.togglePause();
-      } else if (code === 'KeyM') {
+      } else if (code === 'KeyM' && (this.state === 'playing' || this.state === 'map')) {
+        this.toggleMap();
+      } else if (code === 'KeyN') {
         this.updateMuteBtn(this.sound.toggleMute());
       } else if ((code === 'ShiftLeft' || code === 'ShiftRight') && this.state === 'playing') {
         this.activateTurbo();
@@ -747,26 +772,94 @@ export class SmashyWarszawaGame {
       autoGasBtn.classList.toggle('active', this.autoGas);
     });
 
-    // Touch controls
+    // Expandable map click bindings (pauses game!)
+    const minimapBtn = document.getElementById('minimap-btn');
+    if (minimapBtn) {
+      minimapBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        this.sound.unlock();
+        if (this.state === 'playing' || this.state === 'map') this.toggleMap();
+      });
+    }
+    const closeMapBtn = document.getElementById('btn-close-map');
+    if (closeMapBtn) closeMapBtn.addEventListener('click', () => this.toggleMap());
+    const bigMapEl = document.getElementById('big-map');
+    if (bigMapEl) bigMapEl.addEventListener('click', () => this.toggleMap());
+    const mapOverlay = document.getElementById('map-overlay');
+    if (mapOverlay) {
+      mapOverlay.addEventListener('click', (ev) => {
+        if (ev.target === mapOverlay) this.toggleMap();
+      });
+    }
+
+    // Touch controls with slide-to-steer thumb pad & safe multi-touch capture!
+    const steerPad = document.getElementById('touch-steer-pad');
+    const leftBtn = document.getElementById('touch-left');
+    const rightBtn = document.getElementById('touch-right');
+    if (steerPad && leftBtn && rightBtn) {
+      const updateSteerFromX = (clientX) => {
+        const rect = steerPad.getBoundingClientRect();
+        const mid = rect.left + rect.width / 2;
+        const dead = rect.width * 0.05;
+        const isL = clientX < mid - dead;
+        const isR = clientX > mid + dead;
+        this.touchInput.left = isL;
+        this.touchInput.right = isR;
+        leftBtn.classList.toggle('pressed', isL);
+        rightBtn.classList.toggle('pressed', isR);
+      };
+      const clearSteer = () => {
+        this.touchInput.left = false;
+        this.touchInput.right = false;
+        leftBtn.classList.remove('pressed');
+        rightBtn.classList.remove('pressed');
+      };
+      steerPad.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        this.sound.unlock();
+        steerPad.setPointerCapture?.(ev.pointerId);
+        updateSteerFromX(ev.clientX);
+      });
+      steerPad.addEventListener('pointermove', (ev) => {
+        if (ev.buttons === 0 && ev.pointerType === 'mouse') return;
+        if (!steerPad.hasPointerCapture?.(ev.pointerId) && ev.pointerType !== 'touch') return;
+        ev.preventDefault();
+        updateSteerFromX(ev.clientX);
+      });
+      steerPad.addEventListener('pointerup', clearSteer);
+      steerPad.addEventListener('pointercancel', clearSteer);
+    }
+
     const bindHold = (id, key) => {
       const el = document.getElementById(id);
       if (!el) return;
       const set = (v) => (ev) => {
         ev.preventDefault();
         this.sound.unlock();
+        if (v) el.setPointerCapture?.(ev.pointerId);
         this.touchInput[key] = v;
         el.classList.toggle('pressed', v);
       };
       el.addEventListener('pointerdown', set(true));
       el.addEventListener('pointerup', set(false));
       el.addEventListener('pointercancel', set(false));
-      el.addEventListener('pointerleave', set(false));
     };
-    bindHold('touch-left', 'left');
-    bindHold('touch-right', 'right');
     bindHold('touch-gas', 'gas');
     bindHold('touch-brake', 'brake');
     bindHold('touch-drift', 'drift');
+
+    const touchTurbo = document.getElementById('touch-turbo');
+    if (touchTurbo) {
+      touchTurbo.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        this.sound.unlock();
+        touchTurbo.classList.add('pressed');
+        this.activateTurbo();
+      });
+      const clearT = () => touchTurbo.classList.remove('pressed');
+      touchTurbo.addEventListener('pointerup', clearT);
+      touchTurbo.addEventListener('pointercancel', clearT);
+    }
   }
 
   updateMuteBtn(muted) {
@@ -794,7 +887,7 @@ export class SmashyWarszawaGame {
       return;
     }
 
-    if (this.state !== 'paused') {
+    if (this.state !== 'paused' && this.state !== 'map') {
       this.world.update(dt, this.time);
       this.updateTrams(dt);
       this.updateCivilianTraffic(dt);
@@ -813,6 +906,8 @@ export class SmashyWarszawaGame {
     this.renderer.render(this.scene, this.camera);
     if (this.state === 'playing' || this.state === 'gameover') {
       this.drawMinimap();
+    } else if (this.state === 'map') {
+      this.drawMapTo(this.bigMapCtx, this.bigMapCanvas.width, this.bigMapCanvas.height, true);
     }
   }
 
@@ -1760,22 +1855,30 @@ export class SmashyWarszawaGame {
   }
 
   drawMinimap() {
-    const ctx = this.minimapCtx;
-    const w = this.minimapCanvas.width;
-    const h = this.minimapCanvas.height;
+    this.drawMapTo(this.minimapCtx, this.minimapCanvas.width, this.minimapCanvas.height, false);
+  }
+
+  drawMapTo(ctx, w, h, detailed = false) {
     ctx.clearRect(0, 0, w, h);
 
     // Map bounds
-    const minX = -225;
+    const minX = -228;
     const maxX = 285;
-    const minZ = -180;
-    const maxZ = 225;
+    const minZ = -182;
+    const maxZ = 228;
     const toX = (x) => ((x - minX) / (maxX - minX)) * w;
     const toY = (z) => ((z - minZ) / (maxZ - minZ)) * h;
+    const scale = detailed ? 2.4 : 1;
 
     // Background
-    ctx.fillStyle = 'rgba(28, 34, 42, 0.86)';
+    ctx.fillStyle = detailed ? 'rgba(24, 30, 38, 0.98)' : 'rgba(28, 34, 42, 0.86)';
     ctx.fillRect(0, 0, w, h);
+
+    // Subtle city blocks background grid on expanded map
+    if (detailed) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.fillRect(toX(-160), toY(-140), toX(200) - toX(-160), toY(190) - toY(-140));
+    }
 
     // Wisła river
     ctx.fillStyle = '#2e8bc0';
@@ -1787,7 +1890,7 @@ export class SmashyWarszawaGame {
 
     // Roads
     ctx.strokeStyle = '#6c7582';
-    ctx.lineWidth = 5;
+    ctx.lineWidth = detailed ? 14 : 5;
     for (const r of ROADS_NS) {
       ctx.beginPath();
       ctx.moveTo(toX(r.x), toY(r.minZ));
@@ -1801,27 +1904,79 @@ export class SmashyWarszawaGame {
       ctx.stroke();
     }
 
+    // Roadworks barrier indicators at closed exits (red dashed ticks)
+    ctx.fillStyle = '#d42b2b';
+    for (const r of ROADS_NS) {
+      ctx.fillRect(toX(r.x) - 4 * scale, toY(-174) - 1.5 * scale, 8 * scale, 3 * scale);
+      ctx.fillRect(toX(r.x) - 4 * scale, toY(220) - 1.5 * scale, 8 * scale, 3 * scale);
+    }
+    for (const r of ROADS_EW) {
+      ctx.fillRect(toX(-219) - 1.5 * scale, toY(r.z) - 4 * scale, 3 * scale, 8 * scale);
+    }
+    ctx.fillRect(toX(278) - 1.5 * scale, toY(BRIDGE.z) - 4 * scale, 3 * scale, 8 * scale);
+
     // PKiN landmark square
     ctx.fillStyle = '#e6dcc8';
     ctx.fillRect(toX(-52), toY(-22), toX(-20) - toX(-52), toY(10) - toY(-22));
+
+    // Biedronka supermarket marker (yellow square with red outline!)
+    ctx.fillStyle = '#ffd400';
+    ctx.strokeStyle = '#e01b24';
+    ctx.lineWidth = detailed ? 2.5 : 1.5;
+    const bx = toX(90);
+    const by = toY(90);
+    const bw = toX(120) - toX(90);
+    const bh = toY(112) - toY(90);
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeRect(bx, by, bw, bh);
 
     // Roundabouts
     for (const rb of ROUNDABOUTS) {
       ctx.fillStyle = '#6c7582';
       ctx.beginPath();
-      ctx.arc(toX(rb.x), toY(rb.z), 7, 0, Math.PI * 2);
+      ctx.arc(toX(rb.x), toY(rb.z), 7 * scale, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = rb.id === 'de_gaulle' ? '#4ea641' : '#d42b2b';
       ctx.beginPath();
-      ctx.arc(toX(rb.x), toY(rb.z), 3, 0, Math.PI * 2);
+      ctx.arc(toX(rb.x), toY(rb.z), 3 * scale, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Pickups (repair green dots)
+    // Labels on expanded map!
+    if (detailed) {
+      ctx.font = 'bold 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      const drawLabel = (txt, x, z, color = '#ffffff') => {
+        ctx.fillStyle = 'rgba(0,0,0,0.68)';
+        ctx.fillText(txt, toX(x) + 1, toY(z) + 1);
+        ctx.fillStyle = color;
+        ctx.fillText(txt, toX(x), toY(z));
+      };
+
+      drawLabel('PKiN', -36, -6, '#2b241d');
+      drawLabel('Park Świętokrzyski', -36, -62, '#eaffd0');
+      drawLabel('Dworzec Centr.', -89, 25, '#ffe066');
+      drawLabel('Złote Tarasy', -89, -20, '#8fe8ff');
+      drawLabel('Rotunda', 36, 28, '#bdefff');
+      drawLabel('Novotel', 36, 98, '#bfe8e8');
+      drawLabel('BIEDRONKA', 105, 102, '#e01b24');
+      drawLabel('Palma', 135, 42, '#b7f5a6');
+      drawLabel('Rondo Dmowskiego', 0, 82, '#fff7d6');
+      drawLabel('Al. Jerozolimskie', -145, 50, '#dce3ec');
+      drawLabel('Marszałkowska', 0, -125, '#dce3ec');
+      drawLabel('Świętokrzyska', 70, -104, '#dce3ec');
+      drawLabel('WISŁA', 244, -40, '#dff4ff');
+      drawLabel('Most Poniatowskiego', 244, 78, '#fff7d6');
+    }
+
+    // Pickups (repair green dots, turbo orange dots)
     for (const pk of this.pickups) {
       if (!pk.active || pk.kind === 'coin') continue;
       ctx.fillStyle = pk.kind === 'repair' ? '#2ecc71' : '#ff6b1a';
-      ctx.fillRect(toX(pk.x) - 2, toY(pk.z) - 2, 4, 4);
+      const s = detailed ? 6 : 4;
+      ctx.fillRect(toX(pk.x) - s / 2, toY(pk.z) - s / 2, s, s);
     }
 
     // Enemies (blinking red/blue police dots)
@@ -1829,7 +1984,7 @@ export class SmashyWarszawaGame {
     for (const e of this.enemies) {
       if (!e.alive) continue;
       ctx.fillStyle = e.type === 'tank' ? '#8bc34a' : blink ? '#ff2e2e' : '#3399ff';
-      const sz = e.type === 'tank' ? 4.2 : 3.2;
+      const sz = (e.type === 'tank' ? 4.2 : 3.2) * (detailed ? 1.8 : 1);
       ctx.beginPath();
       ctx.arc(toX(e.x), toY(e.z), sz, 0, Math.PI * 2);
       ctx.fill();
@@ -1838,9 +1993,9 @@ export class SmashyWarszawaGame {
     // Helicopter ring
     if (this.heli) {
       ctx.strokeStyle = '#ffe066';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = detailed ? 2.5 : 1.5;
       ctx.beginPath();
-      ctx.arc(toX(this.heli.x), toY(this.heli.z), 5.5, 0, Math.PI * 2);
+      ctx.arc(toX(this.heli.x), toY(this.heli.z), 5.5 * (detailed ? 1.7 : 1), 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -1851,13 +2006,17 @@ export class SmashyWarszawaGame {
     ctx.translate(px, py);
     ctx.rotate(-this.player.angle + Math.PI);
     ctx.fillStyle = '#ffd026';
+    ctx.strokeStyle = '#141a24';
+    ctx.lineWidth = detailed ? 2 : 1;
+    const ps = detailed ? 1.7 : 1;
     ctx.beginPath();
-    ctx.moveTo(0, -6);
-    ctx.lineTo(4.5, 5);
-    ctx.lineTo(0, 2.5);
-    ctx.lineTo(-4.5, 5);
+    ctx.moveTo(0, -6 * ps);
+    ctx.lineTo(4.5 * ps, 5 * ps);
+    ctx.lineTo(0, 2.5 * ps);
+    ctx.lineTo(-4.5 * ps, 5 * ps);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
     ctx.restore();
   }
 }
