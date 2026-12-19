@@ -13,10 +13,22 @@ Arcade'owa gra pościgowa 3D w stylu **Smashy Road: Wanted**, osadzona w rozpozn
 - **Wisła** z **Bulwarami Wiślanymi** i **Mostem Poniatowskiego** (uważaj, żeby nie wpaść do wody!)
 - Żółto-czerwone **warszawskie tramwaje** na Marszałkowskiej i Al. Jerozolimskich oraz **autobusy ZTM**
 
+## Pojazdy i ulepszenia w garażu
+Zbieraj **złotówki (`zł`)** na ulicach (plus bonus za wynik po każdej rundzie!), żeby:
+- **Ulepszać wybrane auto** (poziomy `Lv.1–5`): **Silnik** (prędkość i przyspieszenie), **Pancerz** (HP i siła taranowania), **Turbo** (szybsze ładowanie i dłuższy dopalacz)
+- **Odblokowywać coraz potężniejsze maszyny**:
+  - `Maluch 126p`, `Polonez Borewicz`, `Warszawskie Taxi`, `Dostawczak` (darmowe)
+  - `Syrena Turbo` (`100 zł`)
+  - `Warszawianka GT` (`250 zł`)
+  - `Wóz AT / Dzik` (`450 zł`)
+  - `Czołg Rudy 102` (`800 zł`) — miażdży blokady i **strzela z działa (`F` / `E`)**!
+  - `Samolot Iskra` (`1400 zł`) — **lata nad budynkami, tramwajami i Wisłą!**
+
 ## Sterowanie
-- **W / A / S / D** lub **strzałki** — jazda
+- **W / A / S / D** lub **strzałki** — jazda / lot
 - **Spacja** — drift / hamulec ręczny
 - **Shift** — Turbo
+- **F / E** — wystrzał z działa (w **Czołgu Rudy 102**)
 - **M** (lub kliknięcie minimapy) — powiększ mapę Centrum Warszawy i zapauzuj grę
 - **AUTO-GAZ** — przełącznik w prawym górnym rogu (styl Smashy Road jedną ręką)
 - **P / Esc** — pauza

@@ -8,6 +8,8 @@ import {
   COLORS,
   VEHICLES,
   WANTED_THRESHOLDS,
+  UPGRADE_COSTS,
+  UPGRADE_META,
 } from './constants.js';
 import { SoundEngine } from './audio.js';
 import {
@@ -122,6 +124,7 @@ export class SmashyWarszawaGame {
           totalCoins: parsed.totalCoins || 0,
           unlocked: Array.isArray(parsed.unlocked) ? parsed.unlocked : ['maluch', 'polonez', 'taxi', 'busik'],
           selectedVehicleId: parsed.selectedVehicleId || 'maluch',
+          upgrades: parsed.upgrades && typeof parsed.upgrades === 'object' ? parsed.upgrades : {},
         };
       }
     } catch {
@@ -132,6 +135,29 @@ export class SmashyWarszawaGame {
       totalCoins: 0,
       unlocked: ['maluch', 'polonez', 'taxi', 'busik'],
       selectedVehicleId: 'maluch',
+      upgrades: {},
+    };
+  }
+
+  getUpgrades(id) {
+    if (!this.save.upgrades[id]) {
+      this.save.upgrades[id] = { engine: 0, armor: 0, turbo: 0 };
+    }
+    return this.save.upgrades[id];
+  }
+
+  getEffectiveSpec(base) {
+    const up = this.getUpgrades(base.id);
+    const engMul = 1 + up.engine * 0.065;
+    const armMul = 1 + up.armor * 0.14;
+    return {
+      ...base,
+      maxSpeed: base.maxSpeed * engMul,
+      accel: base.accel * (1 + up.engine * 0.075),
+      hp: Math.round(base.hp * armMul),
+      ramPower: base.ramPower * (1 + up.armor * 0.12),
+      turboRechargeMul: 1 + up.turbo * 0.16,
+      turboDuration: 2.6 + up.turbo * 0.35,
     };
   }
 
@@ -188,34 +214,44 @@ export class SmashyWarszawaGame {
     if (this.player && this.player.mesh) {
       this.scene.remove(this.player.mesh);
     }
-    const spec = this.getVehicleSpec(vehicleId);
-    const built = createPlayerVehicleMesh(spec);
+    const baseSpec = this.getVehicleSpec(vehicleId);
+    const spec = this.getEffectiveSpec(baseSpec);
+    const built = createPlayerVehicleMesh(baseSpec);
     this.scene.add(built.root);
+
+    const isPlane = !!spec.isPlane;
+    const startY = isPlane ? 14 : 0;
 
     this.player = {
       spec,
+      baseSpec,
       mesh: built.root,
       body: built.body,
+      prop: built.prop || null,
+      turret: built.turret || null,
+      isTank: !!spec.isTank,
+      isPlane,
+      cannonCooldown: 0,
       x: WORLD.PLAYER_SPAWN.x,
       z: WORLD.PLAYER_SPAWN.z,
-      y: 0,
+      y: startY,
       angle: WORLD.PLAYER_SPAWN.angle,
       vx: 0,
       vz: 0,
-      speed: 0,
+      speed: isPlane ? spec.maxSpeed * 0.65 : 0,
       hp: spec.hp,
       maxHp: spec.hp,
       turbo: 55, // start with half turbo ready for instant fun!
       turboActive: 0,
       drifting: false,
       steerVisual: 0,
-      r: spec.width * 0.56,
+      r: isPlane ? 2.2 : spec.width * 0.56,
       hitFlash: 0,
       smokeTimer: 0,
       skidTimer: 0,
       invuln: 0,
     };
-    this.player.mesh.position.set(this.player.x, 0, this.player.z);
+    this.player.mesh.position.set(this.player.x, startY, this.player.z);
     this.player.mesh.rotation.y = this.player.angle;
   }
 
@@ -610,11 +646,13 @@ export class SmashyWarszawaGame {
       this.spawnParticles(this.player.x, 0.6, this.player.z, 0xffffff, 16, 14, 0.7, 0.75);
     }
 
-    // Save best & coins
+    // Save best & coins (with fair score bonus payout so players can upgrade & unlock Tank/Plane!)
     const finalScore = Math.floor(this.score);
+    const scoreBonus = Math.min(250, Math.floor(finalScore / 35));
+    const totalEarned = this.runCoins + scoreBonus;
     const isNewBest = finalScore > this.save.bestScore;
     if (isNewBest) this.save.bestScore = finalScore;
-    this.save.totalCoins += this.runCoins;
+    this.save.totalCoins += totalEarned;
     this.persistSave();
 
     document.getElementById('go-title').textContent = reason;
@@ -622,7 +660,7 @@ export class SmashyWarszawaGame {
     document.getElementById('go-best').textContent = this.save.bestScore.toLocaleString('pl-PL') + (isNewBest ? ' NOWY!' : '');
     document.getElementById('go-time').textContent = this.formatTime(this.runTime);
     document.getElementById('go-wrecked').textContent = String(this.wreckedEnemies);
-    document.getElementById('go-coins').textContent = `+${this.runCoins} zł`;
+    document.getElementById('go-coins').textContent = `+${totalEarned} zł (${this.runCoins} + bonus ${scoreBonus})`;
 
     this.updateOverlays();
     this.renderGarageUI();
@@ -719,6 +757,42 @@ export class SmashyWarszawaGame {
       });
       list.appendChild(card);
     }
+
+    // Render per-vehicle upgrade buttons for selected unlocked vehicle
+    const upBar = document.getElementById('upgrade-bar');
+    if (!upBar) return;
+    upBar.innerHTML = '';
+    const selSpec = this.getVehicleSpec(this.selectedVehicleId);
+    const up = this.getUpgrades(selSpec.id);
+    for (const meta of UPGRADE_META) {
+      const lvl = up[meta.key] || 0;
+      const maxed = lvl >= UPGRADE_COSTS.length;
+      const cost = maxed ? 0 : UPGRADE_COSTS[lvl];
+      const canBuy = !maxed && this.save.totalCoins >= cost;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `up-btn${maxed ? ' maxed' : ''}${canBuy ? ' affordable' : ''}`;
+      btn.innerHTML = `
+        <span class="up-title">${meta.icon} ${meta.label} <small>Lv.${lvl}/${UPGRADE_COSTS.length}</small></span>
+        <span class="up-pips">${UPGRADE_COSTS.map((_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</span>
+        <strong class="up-cost">${maxed ? 'MAX' : `${cost} zł`}</strong>
+      `;
+      btn.addEventListener('click', () => {
+        this.sound.unlock();
+        if (maxed) return;
+        if (this.save.totalCoins >= cost) {
+          this.save.totalCoins -= cost;
+          up[meta.key] = lvl + 1;
+          this.persistSave();
+          this.initPlayer(selSpec.id);
+          this.sound.playPowerup('turbo');
+          this.renderGarageUI();
+        } else {
+          this.sound.playImpact(0.35);
+        }
+      });
+      upBar.appendChild(btn);
+    }
   }
 
   bindEvents() {
@@ -749,6 +823,8 @@ export class SmashyWarszawaGame {
         this.updateMuteBtn(this.sound.toggleMute());
       } else if ((code === 'ShiftLeft' || code === 'ShiftRight') && this.state === 'playing') {
         this.activateTurbo();
+      } else if ((code === 'KeyF' || code === 'KeyE') && this.state === 'playing' && this.player && this.player.isTank) {
+        this.firePlayerCannon();
       }
     });
 
@@ -860,12 +936,24 @@ export class SmashyWarszawaGame {
         ev.preventDefault();
         this.sound.unlock();
         touchTurbo.classList.add('pressed');
-        this.activateTurbo();
+        if (this.player && this.player.isTank) this.firePlayerCannon();
+        else this.activateTurbo();
       });
       const clearT = () => touchTurbo.classList.remove('pressed');
       touchTurbo.addEventListener('pointerup', clearT);
       touchTurbo.addEventListener('pointercancel', clearT);
     }
+  }
+
+  firePlayerCannon() {
+    const p = this.player;
+    if (!p || !p.isTank || p.cannonCooldown > 0) return;
+    p.cannonCooldown = 1.05;
+    const tx = p.x + Math.sin(p.angle) * 34;
+    const tz = p.z + Math.cos(p.angle) * 34;
+    this.fireTankShell(p.x + Math.sin(p.angle) * 4.5, p.z + Math.cos(p.angle) * 4.5, tx, tz, true);
+    this.sound.playExplosion();
+    this.shakeAmount = Math.max(this.shakeAmount, 0.7);
   }
 
   updateMuteBtn(muted) {
@@ -874,7 +962,7 @@ export class SmashyWarszawaGame {
 
   activateTurbo() {
     if (!this.player || this.player.turbo < 25 || this.player.turboActive > 0) return;
-    this.player.turboActive = 2.6;
+    this.player.turboActive = this.player.spec.turboDuration || 2.6;
     this.player.turbo = Math.max(0, this.player.turbo - 45);
     this.sound.playPowerup('turbo');
     this.showBanner('TURBO!', '#ff6b1a');
@@ -1044,10 +1132,36 @@ export class SmashyWarszawaGame {
 
     const gas = up || (this.autoGas && !down);
 
+    if (p.cannonCooldown > 0) p.cannonCooldown -= dt;
     if (p.turboActive > 0) p.turboActive = Math.max(0, p.turboActive - dt);
-    else p.turbo = Math.min(100, p.turbo + dt * 4.2);
+    else p.turbo = Math.min(100, p.turbo + dt * 4.2 * (spec.turboRechargeMul || 1));
 
     if (p.invuln > 0) p.invuln -= dt;
+
+    // Spin airplane propeller & fly gracefully over buildings, traffic, trams and Wisła!
+    if (p.isPlane) {
+      if (p.prop) p.prop.rotation.z += dt * 42;
+      const desiredSpd = up ? spec.maxSpeed * (p.turboActive > 0 ? 1.32 : 1) : down ? spec.maxSpeed * 0.45 : spec.maxSpeed * 0.78;
+      p.speed += (desiredSpd - p.speed) * Math.min(1, dt * 4.2);
+      const steerInput = (left ? 1 : 0) - (right ? 1 : 0);
+      p.angle += steerInput * spec.turnRate * dt;
+      p.vx = Math.sin(p.angle) * p.speed;
+      p.vz = Math.cos(p.angle) * p.speed;
+      p.x = Math.max(-218, Math.min(274, p.x + p.vx * dt));
+      p.z = Math.max(-172, Math.min(218, p.z + p.vz * dt));
+      p.y = 14 + Math.sin(this.time * 2.2) * 0.65;
+      p.drifting = false;
+      p.mesh.position.set(p.x, p.y, p.z);
+      p.mesh.rotation.y = p.angle;
+      p.steerVisual += (steerInput * 0.42 - p.steerVisual) * Math.min(1, dt * 8);
+      p.body.rotation.z = -p.steerVisual;
+      p.body.rotation.x = up ? -0.06 : down ? 0.06 : 0;
+      if (p.turboActive > 0 && Math.random() < 0.75) {
+        this.spawnSmoke(p.x - Math.sin(p.angle) * 3.4, p.y + 0.5, p.z - Math.cos(p.angle) * 3.4, 0xff9f1a, 0.7, 0.35);
+      }
+      if (p.hp <= 0) this.triggerGameOver('ROZBITY!');
+      return;
+    }
 
     const fx = Math.sin(p.angle);
     const fz = Math.cos(p.angle);
@@ -1393,12 +1507,12 @@ export class SmashyWarszawaGame {
         }
       }
 
-      // Enemy-vs-Player collision!
+      // Enemy-vs-Player collision (skip ground collision when player flies Samolot Iskra!)
       const dx = p.x - e.x;
       const dz = p.z - e.z;
       const dist = Math.hypot(dx, dz);
       const minD = p.r + e.r;
-      if (dist < minD) {
+      if (!p.isPlane && dist < minD) {
         const nx = dist > 0.001 ? dx / dist : 1;
         const nz = dist > 0.001 ? dz / dist : 0;
         const overlap = minD - dist;
@@ -1481,10 +1595,10 @@ export class SmashyWarszawaGame {
     if (e.type === 'tank') this.showBanner('CZOŁG ROZBITY! +800', '#ff6b1a');
   }
 
-  fireTankShell(sx, sz, tx, tz) {
+  fireTankShell(sx, sz, tx, tz, friendly = false) {
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(4.2, 5.2, 24),
-      new THREE.MeshBasicMaterial({ color: 0xff2e2e, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+      new THREE.MeshBasicMaterial({ color: friendly ? 0xffd026 : 0xff2e2e, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(tx, WORLD.ROAD_Y + 0.12, tz);
@@ -1504,8 +1618,9 @@ export class SmashyWarszawaGame {
       sz,
       tx,
       tz,
+      friendly,
       t: 0,
-      dur: 1.35,
+      dur: friendly ? 0.55 : 1.35,
     });
   }
 
@@ -1516,7 +1631,7 @@ export class SmashyWarszawaGame {
       const clamped = Math.min(1, s.t);
       s.mesh.position.set(
         s.sx + (s.tx - s.sx) * clamped,
-        2.2 + Math.sin(clamped * Math.PI) * 18,
+        2.2 + Math.sin(clamped * Math.PI) * (s.friendly ? 4 : 18),
         s.sz + (s.tz - s.sz) * clamped
       );
       s.ring.material.opacity = 0.45 + 0.45 * Math.sin(this.time * 24);
@@ -1530,13 +1645,29 @@ export class SmashyWarszawaGame {
         this.spawnParticles(s.tx, 1.5, s.tz, 0xffe066, 12, 16, 0.65, 0.55);
         this.addScorchMark(s.tx, s.tz);
 
-        const d = Math.hypot(this.player.x - s.tx, this.player.z - s.tz);
-        if (d < 6.8 && this.player.turboActive <= 0) {
-          this.player.hp -= 28 * (1 - d / 8.5);
-          const nx = d > 0.1 ? (this.player.x - s.tx) / d : 1;
-          const nz = d > 0.1 ? (this.player.z - s.tz) / d : 0;
-          this.player.vx += nx * 24;
-          this.player.vz += nz * 24;
+        if (s.friendly) {
+          // Friendly Rudy 102 cannon blast wrecks police cars & smashes props!
+          for (const e of this.enemies) {
+            if (!e.alive) continue;
+            if (Math.hypot(e.x - s.tx, e.z - s.tz) < 9.5) {
+              e.hp -= 160;
+              if (e.hp <= 0) this.wreckEnemy(e);
+            }
+          }
+          for (const prop of this.world.props) {
+            if (prop.alive && Math.hypot(prop.x - s.tx, prop.z - s.tz) < 8.0) {
+              this.smashProp(prop, (prop.x - s.tx) * 4, (prop.z - s.tz) * 4);
+            }
+          }
+        } else {
+          const d = Math.hypot(this.player.x - s.tx, this.player.z - s.tz);
+          if (d < 6.8 && this.player.turboActive <= 0) {
+            this.player.hp -= (this.player.isPlane ? 16 : 28) * (1 - d / 8.5);
+            const nx = d > 0.1 ? (this.player.x - s.tx) / d : 1;
+            const nz = d > 0.1 ? (this.player.z - s.tz) / d : 0;
+            this.player.vx += nx * 24;
+            this.player.vz += nz * 24;
+          }
         }
         this.scene.remove(s.mesh);
         this.scene.remove(s.ring);
@@ -1575,7 +1706,7 @@ export class SmashyWarszawaGame {
         tr.mesh.position.set(tr.pos, 0, tr.lane);
       }
 
-      if (this.state !== 'playing' || !this.player) continue;
+      if (this.state !== 'playing' || !this.player || this.player.isPlane) continue;
       // Player collision with tram box
       const hw = tr.axis === 'z' ? 1.55 : tr.len / 2;
       const hd = tr.axis === 'z' ? tr.len / 2 : 1.55;
@@ -1648,8 +1779,8 @@ export class SmashyWarszawaGame {
       c.mesh.position.set(c.x, 0, c.z);
       c.mesh.rotation.y = c.angle;
 
-      // Player interactions: near miss bonus OR ramming!
-      if (this.state === 'playing' && this.player) {
+      // Player interactions: near miss bonus OR ramming! (planes soar safely over traffic!)
+      if (this.state === 'playing' && this.player && !this.player.isPlane) {
         const p = this.player;
         const dx = p.x - c.x;
         const dz = p.z - c.z;
@@ -1697,7 +1828,7 @@ export class SmashyWarszawaGame {
       pk.mesh.position.y = Math.sin(this.time * 3.5 + pk.phase) * 0.35;
 
       const d = Math.hypot(p.x - pk.x, p.z - pk.z);
-      if (d < p.r + 2.2) {
+      if (d < p.r + (p.isPlane ? 3.8 : 2.2)) {
         pk.active = false;
         pk.mesh.visible = false;
         pk.respawnTimer = pk.kind === 'coin' ? 22 : 28;
@@ -1722,7 +1853,7 @@ export class SmashyWarszawaGame {
   }
 
   checkBusted(dt) {
-    if (this.runTime < 1.8) {
+    if (this.runTime < 1.8 || (this.player && this.player.isPlane)) {
       this.bustedProgress = 0;
       return;
     }
@@ -1859,9 +1990,10 @@ export class SmashyWarszawaGame {
     const lookAheadZ = p.z + p.vz * 0.28;
 
     const zoomOut = speedRatio * 12 + (this.wantedStars - 1) * 2.0;
+    const planeLift = p.isPlane ? 16 : 0;
     const normCamX = lookAheadX + 18 + zoomOut * 0.38;
-    const normCamY = this.state === 'gameover' ? 34 : 48 + zoomOut * 0.58;
-    const normCamZ = lookAheadZ + 29 + zoomOut * 0.62;
+    const normCamY = this.state === 'gameover' ? 34 : 48 + planeLift + zoomOut * 0.58;
+    const normCamZ = lookAheadZ + 29 + (p.isPlane ? 10 : 0) + zoomOut * 0.62;
 
     if (this.state === 'gameover') {
       const a = this.time * 0.45;
@@ -1875,7 +2007,7 @@ export class SmashyWarszawaGame {
     }
 
     // Automatic Drone Camera: if player car stays hidden behind a building, smoothly lift overhead!
-    if (this.state === 'playing') {
+    if (this.state === 'playing' && !p.isPlane) {
       const occluded = this.isPlayerOccluded(p.x, p.z, normCamX, normCamY, normCamZ);
       if (occluded) {
         this.occludedTime += dt;
@@ -1942,7 +2074,11 @@ export class SmashyWarszawaGame {
     comboEl.textContent = `x${this.combo}`;
     comboEl.classList.toggle('active', this.combo > 1);
 
-    // Stars
+    // Update mobile turbo/cannon button label dynamically
+    const touchTurboEl = document.getElementById('touch-turbo');
+    if (touchTurboEl) {
+      touchTurboEl.textContent = this.player.isTank ? '💥 STRZAŁ' : '⚡ TURBO';
+    }
     const starEls = document.querySelectorAll('#hud-stars .star');
     starEls.forEach((el, idx) => {
       el.classList.toggle('lit', idx < this.wantedStars);

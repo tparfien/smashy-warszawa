@@ -126,11 +126,11 @@
     }
 
     .menu-bottom {
-      width: min(860px, 100%);
+      width: min(1140px, 100%);
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 14px;
+      gap: 12px;
     }
 
     .garage-bar {
@@ -166,21 +166,98 @@
     }
 
     .vehicle-list {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      scroll-snap-type: x proximity;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .vehicle-list::-webkit-scrollbar {
+      height: 5px;
+    }
+    .vehicle-list::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.25);
+      border-radius: 999px;
+    }
+
+    .vehicle-list .veh-card {
+      flex: 1 0 112px;
+      scroll-snap-align: start;
+    }
+
+    .upgrade-bar {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
+      margin-top: 9px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
     }
 
-    @media (min-width: 860px) {
-      .vehicle-list {
-        grid-template-columns: repeat(6, 1fr);
-      }
+    .up-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 6px 8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease;
     }
 
-    @media (max-width: 480px) {
-      .vehicle-list {
-        grid-template-columns: repeat(2, 1fr);
-      }
+    .up-btn.affordable {
+      border-color: rgba(46, 204, 113, 0.65);
+      background: rgba(46, 204, 113, 0.12);
+    }
+
+    .up-btn.affordable:hover {
+      transform: translateY(-1px);
+      background: rgba(46, 204, 113, 0.22);
+    }
+
+    .up-btn.maxed {
+      border-color: rgba(255, 208, 38, 0.55);
+      background: rgba(255, 208, 38, 0.1);
+      cursor: default;
+    }
+
+    .up-title {
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .up-title small {
+      color: #cbd5e1;
+      font-weight: 700;
+    }
+
+    .up-pips {
+      display: flex;
+      gap: 3px;
+    }
+
+    .up-pips i {
+      display: block;
+      width: 12px;
+      height: 4px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .up-pips i.on {
+      background: var(--gold);
+    }
+
+    .up-cost {
+      font-size: 11px;
+      color: var(--gold);
+      font-weight: 900;
     }
 
     .veh-card {
@@ -852,10 +929,11 @@
     <div class="menu-bottom">
       <div class="garage-bar">
         <div class="garage-header">
-          <span>Garaż — wybierz furę</span>
+          <span>Garaż — auta, ulepszenia, czołg & samolot</span>
           <span class="wallet-pill" id="menu-coins">0 zł</span>
         </div>
         <div class="vehicle-list" id="vehicle-list"></div>
+        <div class="upgrade-bar" id="upgrade-bar"></div>
       </div>
       <button id="btn-play" class="btn-primary" type="button">GRAJ</button>
     </div>
@@ -915,7 +993,7 @@
       </div>
       <div class="controls-hint">
         <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> Jazda<br />
-        <kbd>SPACJA</kbd> Drift • <kbd>SHIFT</kbd> Turbo • <kbd>M</kbd> Mapa • <kbd>P</kbd> Pauza • <kbd>N</kbd> Dźwięk
+        <kbd>SPACJA</kbd> Drift • <kbd>SHIFT</kbd> Turbo • <kbd>F</kbd> Działo • <kbd>M</kbd> Mapa • <kbd>P</kbd> Pauza • <kbd>N</kbd> Dźwięk
       </div>
     </div>
 

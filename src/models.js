@@ -196,7 +196,7 @@ export function createPlayerVehicleMesh(spec) {
     addBox(body, 0.12, 0.24, 0.24, 0.68, 1.06, -2.02, 0x22262c);
     addLights(body, 2.06, 2.19, -2.19, 0.72);
     addWheelSet(root, 1.02, 1.32, -1.32, 0.4, 0.34);
-  } else {
+  } else if (spec.id === 'gt') {
     // Warszawianka GT supercar
     addBox(body, 2.28, 0.48, 4.65, 0, 0.62, 0, spec.color);
     // Low sleek canopy
@@ -212,6 +212,89 @@ export function createPlayerVehicleMesh(spec) {
     addBox(body, 0.45, 0.51, 2.0, 0, 0.63, 1.32, spec.accent, { castShadow: false });
     addLights(body, 2.26, 2.34, -2.34, 0.62);
     addWheelSet(root, 1.14, 1.44, -1.42, 0.42, 0.38);
+  }
+
+  if (spec.id === 'swat') {
+    body.clear();
+    // Playable armored black Polish AT / Dzik van!
+    addBox(body, 2.65, 1.7, 5.5, 0, 1.38, 0, 0x23272d);
+    addBox(body, 2.7, 0.24, 5.55, 0, 1.0, 0, 0x1e7dff, { castShadow: false });
+    addBox(body, 2.2, 0.42, 0.16, 0, 1.76, 2.74, 0x142230);
+    addBox(body, 2.7, 0.36, 1.3, 0, 1.76, 1.5, 0x142230);
+    addBox(body, 2.78, 0.56, 0.4, 0, 0.68, 2.95, 0x15171a);
+    addBox(body, 1.1, 0.2, 1.1, 0, 2.32, -0.35, 0x343a42);
+    addBox(body, 0.72, 0.24, 0.38, -0.5, 2.36, 1.8, stdMat(0x1e7dff, { emissive: 0x1e7dff, emissiveIntensity: 1.5 }), { castShadow: false });
+    addBox(body, 0.72, 0.24, 0.38, 0.5, 2.36, 1.8, stdMat(0xff2222, { emissive: 0xff1111, emissiveIntensity: 1.5 }), { castShadow: false });
+    addLights(body, 2.6, 2.78, -2.78, 0.92);
+    addWheelSet(root, 1.32, 1.75, -1.75, 0.52, 0.44);
+  } else if (spec.id === 'tank') {
+    body.clear();
+    // Playable Polish Czołg Rudy 102!
+    addBox(body, 0.78, 0.98, 5.8, -1.45, 0.5, 0, 0x222622);
+    addBox(body, 0.78, 0.98, 5.8, 1.45, 0.5, 0, 0x222622);
+    addBox(body, 2.65, 0.88, 5.2, 0, 0.95, 0, 0x4a5b3c);
+    addBox(body, 2.3, 0.3, 0.9, 0, 1.15, 2.6, 0x3b4a2f);
+    // Iconic "102" side hull emblem
+    const numTex = createSignTexture('102', '#4a5b3c', '#ffffff', {
+      width: 128,
+      height: 56,
+      border: '#d42b2b',
+      borderWidth: 6,
+      font: '900 38px system-ui, sans-serif',
+    });
+    const numMat = new THREE.MeshBasicMaterial({ map: numTex });
+    addBox(body, 0.08, 0.58, 1.4, 1.34, 1.0, 0.1, numMat, { castShadow: false });
+    addBox(body, 0.08, 0.58, 1.4, -1.34, 1.0, 0.1, numMat, { castShadow: false });
+    // Turret & long cannon barrel pointing +Z
+    const turret = new THREE.Group();
+    turret.position.set(0, 1.65, -0.25);
+    addBox(turret, 2.15, 0.86, 2.75, 0, 0.2, 0, 0x566946);
+    addBox(turret, 0.65, 0.26, 0.65, -0.42, 0.75, -0.25, 0x3f4e34);
+    addBox(turret, 0.36, 0.36, 4.3, 0, 0.22, 2.95, 0x3b4a2f);
+    addBox(turret, 0.52, 0.52, 0.55, 0, 0.22, 5.05, 0x2c3624);
+    body.add(turret);
+    return { root, body, turret };
+  } else if (spec.id === 'plane') {
+    body.clear();
+    // Playable Polish red-white aerobatic airplane (Iskra)!
+    // Sleek fuselage pointing +Z
+    addBox(body, 1.25, 1.15, 5.8, 0, 0.9, -0.2, 0xf6f6f6);
+    addBox(body, 1.3, 0.36, 5.85, 0, 0.72, -0.2, 0xd42b2b, { castShadow: false });
+    // Nose cowling & cockpit canopy
+    addBox(body, 1.1, 1.0, 0.9, 0, 0.9, 2.85, 0xd42b2b);
+    addBox(body, 0.95, 0.68, 1.85, 0, 1.62, 0.35, 0x264b68);
+    // Main wings
+    addBox(body, 7.6, 0.24, 1.75, 0, 0.92, 0.45, 0xf4f4f4);
+    addBox(body, 1.35, 0.28, 1.8, -3.1, 0.92, 0.45, 0xd42b2b, { castShadow: false });
+    addBox(body, 1.35, 0.28, 1.8, 3.1, 0.92, 0.45, 0xd42b2b, { castShadow: false });
+    // Tail stabilizers & Polish checkered fin
+    addBox(body, 3.2, 0.2, 0.95, 0, 1.0, -2.85, 0xd42b2b);
+    const finTex = createSignTexture('PL', '#d42b2b', '#ffffff', {
+      width: 64,
+      height: 64,
+      border: '#ffffff',
+      borderWidth: 8,
+      font: '900 30px system-ui, sans-serif',
+    });
+    addBox(body, 0.22, 1.65, 1.25, 0, 1.85, -2.75, new THREE.MeshBasicMaterial({ map: finTex }));
+    // Spinning nose propeller
+    const prop = new THREE.Group();
+    prop.position.set(0, 0.9, 3.38);
+    addBox(prop, 2.9, 0.24, 0.14, 0, 0, 0, 0x22262b, { castShadow: false });
+    addBox(prop, 0.24, 2.9, 0.14, 0, 0, 0, 0x22262b, { castShadow: false });
+    body.add(prop);
+    // Wingtip nav lights
+    addBox(body, 0.3, 0.24, 0.3, -3.85, 0.98, 0.45, stdMat(0xff2e2e, { emissive: 0xff2e2e, emissiveIntensity: 1.5 }), { castShadow: false });
+    addBox(body, 0.3, 0.24, 0.3, 3.85, 0.98, 0.45, stdMat(0x2ecc71, { emissive: 0x2ecc71, emissiveIntensity: 1.5 }), { castShadow: false });
+    // Soft ground shadow marker directly underneath plane for crisp depth perception!
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(2.8, 16),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.set(0, -13.8, 0);
+    root.add(shadow);
+    return { root, body, prop, shadow };
   }
 
   return { root, body };
