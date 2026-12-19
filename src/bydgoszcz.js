@@ -455,13 +455,11 @@ export class BydgoszczWorld {
       }
     };
 
-    // Authentic Bydgoszcz logo trio (Grodzka 7, 9, 11) + flanking annexes with true pitched gables!
+    // Iconic pure 3-granary Bydgoszcz logo silhouette (Grodzka 7, 9, 11)!
     const granaries = [
-      { ox: -16.8, w: 6.4, wallH: 5.8, roofH: 4.4, d: 10.2, bg: '#e8dcc6', brick: true, hoist: false },
-      { ox: -9.5, w: 8.0, wallH: 8.4, roofH: 6.0, d: 12.2, bg: '#f2e8d5', brick: true, hoist: true },
-      { ox: -0.2, w: 9.8, wallH: 7.2, roofH: 6.8, d: 13.0, bg: '#ead9bc', brick: false, hoist: true },
-      { ox: 9.4, w: 8.6, wallH: 9.0, roofH: 6.4, d: 12.4, bg: '#f0e2c9', brick: true, hoist: true },
-      { ox: 16.9, w: 6.2, wallH: 5.6, roofH: 4.3, d: 10.0, bg: '#dfd0b4', brick: false, hoist: false },
+      { ox: -10.6, w: 9.8, wallH: 9.0, roofH: 7.0, d: 13.0, bg: '#f2e8d5', brick: true, hoist: true },
+      { ox: 0.0, w: 10.8, wallH: 7.4, roofH: 7.2, d: 13.6, bg: '#ead9bc', brick: false, hoist: true },
+      { ox: 10.6, w: 9.8, wallH: 9.6, roofH: 7.4, d: 13.0, bg: '#f0e2c9', brick: true, hoist: true },
     ];
     for (const sp of granaries) {
       addGable(sp.ox, sp.w, sp.wallH, sp.roofH, sp.d, makeTimberTex(sp.bg, sp.brick), sp.hoist);
@@ -477,7 +475,7 @@ export class BydgoszczWorld {
     addBox(g, 10.5, 1.5, 0.3, 0, 1.35, 9.85, new THREE.MeshBasicMaterial({ map: spTex }), { castShadow: false });
 
     this.root.add(g);
-    this.addAABB(sx, sz, 40, 13.5, 'building');
+    this.addAABB(sx, sz, 32, 14, 'building');
 
     // "Przechodzący przez rzekę" iconic balancing sculpture over the Brda!
     addBox(this.root, 0.35, 11.5, 0.35, 21, 5.75, 54, 0x22262b, { castShadow: false });
