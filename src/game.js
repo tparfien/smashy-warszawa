@@ -68,6 +68,7 @@ export class SmashyWarszawaGame {
     this.combo = 1;
     this.comboTimer = 0;
     this.wantedStars = 1;
+    this.wantedHeat = 0; // decoupled from x8 score combos for natural chase pacing!
     this.unlockedZone = 1;
     this.bustedProgress = 0; // 0..1
     this.gameOverReason = '';
@@ -649,6 +650,7 @@ export class SmashyWarszawaGame {
     this.combo = 1;
     this.comboTimer = 0;
     this.wantedStars = 1;
+    this.wantedHeat = 0;
     this.unlockedZone = 1;
     this.bustedProgress = 0;
     this.gameOverReason = '';
@@ -1079,6 +1081,7 @@ export class SmashyWarszawaGame {
 
   updatePlaying(dt) {
     this.runTime += dt;
+    this.wantedHeat += dt; // steady +1 heat/sec independent of score combo!
     this.addScore(dt * 12, false);
 
     if (this.comboTimer > 0) {
@@ -1146,7 +1149,7 @@ export class SmashyWarszawaGame {
   updateWantedLevel() {
     let target = 1;
     for (const t of WANTED_THRESHOLDS) {
-      if (this.score >= t.minScore) target = t.stars;
+      if (this.wantedHeat >= t.minHeat) target = t.stars;
     }
     if (target > this.wantedStars) {
       this.wantedStars = target;
@@ -1381,6 +1384,7 @@ export class SmashyWarszawaGame {
         p.vx *= 0.96;
         p.vz *= 0.96;
         this.addScore(prop.kind === 'bus_stop' || prop.kind === 'kiosk' ? 45 : 20, true);
+        this.wantedHeat += prop.kind === 'bus_stop' || prop.kind === 'kiosk' ? 0.8 : 0.25;
         this.sound.playPropSmash();
         this.shakeAmount = Math.max(this.shakeAmount, 0.35);
       }
@@ -1692,6 +1696,7 @@ export class SmashyWarszawaGame {
     this.shakeAmount = 1.4;
     this.sound.playExplosion();
     this.addScore(e.type === 'tank' ? 800 : e.type === 'swat' ? 400 : 250, true);
+    this.wantedHeat += e.type === 'tank' ? 20 : e.type === 'swat' ? 12 : 7;
     this.player.turbo = Math.min(100, this.player.turbo + 22);
     this.runCoins += e.type === 'tank' ? 20 : e.type === 'swat' ? 8 : 5;
 
@@ -1918,6 +1923,7 @@ export class SmashyWarszawaGame {
           this.shakeAmount = Math.max(this.shakeAmount, 0.45);
           this.spawnParticles(c.x, 1.0, c.z, 0xffe066, 6, 10, 0.35, 0.35);
           this.addScore(35, true);
+          this.wantedHeat += 0.6;
         } else if (dist < minD + 2.6 && Math.abs(p.speed) > 26 && c.nearMissCooldown <= 0) {
           c.nearMissCooldown = 1.8;
           this.addScore(40, false);

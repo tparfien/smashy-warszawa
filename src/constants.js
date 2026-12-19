@@ -441,11 +441,11 @@ export const CITY_CONFIGS = {
   },
 };
 
-// Wanted level thresholds (score / survival combined points)
+// Wanted level thresholds driven by dedicated wantedHeat (decoupled from x8 score combos!)
 export const WANTED_THRESHOLDS = [
-  { stars: 1, minScore: 0, maxPolice: 3, maxSwat: 0, heli: false, tank: false, roadblocks: false, label: 'PATROL' },
-  { stars: 2, minScore: 650, maxPolice: 5, maxSwat: 0, heli: false, tank: false, roadblocks: true, label: 'POŚCIG' },
-  { stars: 3, minScore: 1600, maxPolice: 6, maxSwat: 2, heli: false, tank: false, roadblocks: true, label: 'ANTYTERRORYŚCI' },
-  { stars: 4, minScore: 3200, maxPolice: 7, maxSwat: 3, heli: true, tank: false, roadblocks: true, label: 'ŚMIGŁOWIEC' },
-  { stars: 5, minScore: 5500, maxPolice: 8, maxSwat: 3, heli: true, tank: true, roadblocks: true, label: 'WOJSKO!' },
+  { stars: 1, minHeat: 0, maxPolice: 3, maxSwat: 0, heli: false, tank: false, roadblocks: false, label: 'PATROL' },
+  { stars: 2, minHeat: 28, maxPolice: 5, maxSwat: 0, heli: false, tank: false, roadblocks: true, label: 'POŚCIG' },
+  { stars: 3, minHeat: 62, maxPolice: 6, maxSwat: 2, heli: false, tank: false, roadblocks: true, label: 'ANTYTERRORYŚCI' },
+  { stars: 4, minHeat: 105, maxPolice: 7, maxSwat: 3, heli: true, tank: false, roadblocks: true, label: 'ŚMIGŁOWIEC' },
+  { stars: 5, minHeat: 150, maxPolice: 8, maxSwat: 3, heli: true, tank: true, roadblocks: true, label: 'WOJSKO!' },
 ];
