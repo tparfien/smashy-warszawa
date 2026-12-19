@@ -11,6 +11,8 @@ import {
   UPGRADE_COSTS,
   UPGRADE_META,
   STREET_ZONES,
+  CITY_CONFIGS,
+  BYDGOSZCZ_RIVER,
 } from './constants.js';
 import { SoundEngine } from './audio.js';
 import {
@@ -26,6 +28,7 @@ import {
   stdMat,
 } from './models.js';
 import { WarsawWorld } from './world.js';
+import { BydgoszczWorld } from './bydgoszcz.js';
 
 const SAVE_KEY = 'smashy_warszawa_save_v1';
 
@@ -46,6 +49,8 @@ export class SmashyWarszawaGame {
     // Persistence
     this.save = this.loadSave();
     this.selectedVehicleId = this.save.selectedVehicleId || 'maluch';
+    this.cityId = this.save.cityId === 'bydgoszcz' ? 'bydgoszcz' : 'warszawa';
+    this.city = CITY_CONFIGS[this.cityId];
 
     // Game state: 'menu' | 'playing' | 'paused' | 'map' | 'gameover'
     this.state = 'menu';
@@ -102,12 +107,13 @@ export class SmashyWarszawaGame {
     this.particleGeo = new THREE.BoxGeometry(1, 1, 1);
 
     this.initScene();
-    this.world = new WarsawWorld(this.scene);
+    this.world = this.cityId === 'bydgoszcz' ? new BydgoszczWorld(this.scene) : new WarsawWorld(this.scene);
     this.initTrams();
     this.initCivilianTraffic();
     this.initPlayer(this.selectedVehicleId);
     this.initPickups();
     this.bindEvents();
+    this.applyCityBranding();
     this.renderGarageUI();
     this.updateHUD();
 
@@ -126,6 +132,7 @@ export class SmashyWarszawaGame {
           totalCoins: parsed.totalCoins || 0,
           unlocked: Array.isArray(parsed.unlocked) ? parsed.unlocked : ['maluch', 'polonez', 'taxi', 'busik'],
           selectedVehicleId: parsed.selectedVehicleId || 'maluch',
+          cityId: parsed.cityId === 'bydgoszcz' ? 'bydgoszcz' : 'warszawa',
           upgrades: parsed.upgrades && typeof parsed.upgrades === 'object' ? parsed.upgrades : {},
         };
       }
@@ -234,10 +241,10 @@ export class SmashyWarszawaGame {
       isTank: !!spec.isTank,
       isPlane,
       cannonCooldown: 0,
-      x: WORLD.PLAYER_SPAWN.x,
-      z: WORLD.PLAYER_SPAWN.z,
+      x: this.city.spawn.x,
+      z: this.city.spawn.z,
       y: startY,
-      angle: WORLD.PLAYER_SPAWN.angle,
+      angle: this.city.spawn.angle,
       vx: 0,
       vz: 0,
       speed: isPlane ? spec.maxSpeed * 0.65 : 0,
@@ -257,16 +264,49 @@ export class SmashyWarszawaGame {
     this.player.mesh.rotation.y = this.player.angle;
   }
 
+  applyCityBranding() {
+    const c = this.city;
+    const titleEl = document.getElementById('game-title');
+    if (titleEl) titleEl.innerHTML = `SMASHY <span>${c.label}</span>`;
+    const badgeEl = document.getElementById('city-badge-text');
+    if (badgeEl) badgeEl.textContent = c.badge;
+    const subEl = document.getElementById('city-subtitle');
+    if (subEl) subEl.textContent = c.subtitle;
+    const mmLabel = document.getElementById('minimap-city-label');
+    if (mmLabel) mmLabel.textContent = c.minimapTitle;
+    const mapTitle = document.getElementById('map-modal-title');
+    if (mapTitle) mapTitle.textContent = c.mapTitle;
+    document.querySelectorAll('[data-city]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.city === this.cityId);
+    });
+  }
+
+  switchCity(cityId) {
+    if (cityId !== 'warszawa' && cityId !== 'bydgoszcz') return;
+    if (this.cityId === cityId && this.world) return;
+    this.cityId = cityId;
+    this.city = CITY_CONFIGS[cityId];
+    this.save.cityId = cityId;
+    this.persistSave();
+
+    // Cleanly tear down old city world & trams and rebuild new city!
+    if (this.world && this.world.dispose) this.world.dispose();
+    this.world = cityId === 'bydgoszcz' ? new BydgoszczWorld(this.scene) : new WarsawWorld(this.scene);
+
+    for (const tr of this.trams) this.scene.remove(tr.mesh);
+    this.trams = [];
+    this.initTrams();
+    this.initCivilianTraffic();
+    this.initPickups();
+    this.initPlayer(this.selectedVehicleId);
+    this.applyCityBranding();
+    this.sound.playCoin();
+  }
+
   initTrams() {
-    // 2 yellow-red trams on Marszałkowska (X=0), 2 on Aleje Jerozolimskie (Z=60)
-    const specs = [
-      { axis: 'z', lane: -1.7, pos: -120, dir: 1, speed: 18 },
-      { axis: 'z', lane: 1.7, pos: 145, dir: -1, speed: 18 },
-      { axis: 'x', lane: 60 - 1.7, pos: -140, dir: 1, speed: 17 },
-      { axis: 'x', lane: 60 + 1.7, pos: 165, dir: -1, speed: 17 },
-    ];
-    for (const s of specs) {
-      const mesh = createWarsawTramMesh();
+    const cfg = this.city;
+    for (const s of cfg.tramSpecs) {
+      const mesh = createWarsawTramMesh(cfg.tramColors.body, cfg.tramColors.stripe);
       if (s.axis === 'z') {
         mesh.position.set(s.lane, 0, s.pos);
         mesh.rotation.y = s.dir > 0 ? 0 : Math.PI;
@@ -290,7 +330,7 @@ export class SmashyWarszawaGame {
     for (let i = 0; i < total; i++) {
       const isBus = i < 3;
       const isNS = i % 2 === 0;
-      const roadList = isNS ? ROADS_NS : ROADS_EW;
+      const roadList = isNS ? this.city.roadsNS : this.city.roadsEW;
       const road = roadList[i % roadList.length];
       const dir = i % 4 < 2 ? 1 : -1;
       const laneOffset = road.tram ? 8.2 : 4.2;
@@ -317,7 +357,7 @@ export class SmashyWarszawaGame {
         nearMissCooldown: 0,
       };
       // Avoid spawning right on top of player or roundabouts
-      if (Math.hypot(car.x - WORLD.PLAYER_SPAWN.x, car.z - WORLD.PLAYER_SPAWN.z) < 28) {
+      if (Math.hypot(car.x - this.city.spawn.x, car.z - this.city.spawn.z) < 28) {
         car.z = -50;
       }
       car.mesh.position.set(car.x, 0, car.z);
@@ -333,49 +373,63 @@ export class SmashyWarszawaGame {
     }
     this.pickups = [];
 
-    // Coin lines along iconic spots!
-    const coinPoints = [
-      // Straight north approaching Rondo Dmowskiego
-      [0, 92], [0, 86], [0, 80],
-      // Circle around Rondo Dmowskiego!
-      ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
-        const a = (i / 8) * Math.PI * 2;
-        return [Math.sin(a) * 24, 60 + Math.cos(a) * 24];
-      }),
-      // Circle around Rondo de Gaulle'a (Palma)
-      ...[0, 1, 2, 3, 4, 5].map((i) => {
-        const a = (i / 6) * Math.PI * 2;
-        return [135 + Math.sin(a) * 19, 60 + Math.cos(a) * 19];
-      }),
-      // Plac Defilad loop around PKiN
-      [-14, 10], [-14, -2], [-14, -14], [-14, -26],
-      [-58, -26], [-58, -14], [-58, -2], [-58, 10],
-      // Marszałkowska north
-      [0, -25], [0, -35], [0, -45], [0, -55],
-      // Al. Jerozolimskie west & bridge east
-      [-50, 60], [-82, 60], [-115, 60], [65, 60], [88, 60], [235, 60], [250, 60],
-      // Park Świętokrzyski & Nowy Świat
-      [-36, -48], [-36, -76], [135, 10], [135, -10], [135, 110],
-      // South MDM
-      [0, 155], [0, 175], [74, 140], [-115, 140],
-    ];
+    // Coin lines along iconic spots per city!
+    const coinPoints = this.cityId === 'bydgoszcz'
+      ? [
+        // Stary Rynek -> Mostowa -> Spichrze!
+        [0, 102], [0, 92], [0, 78], [0, 62], [0, 44], [0, 28],
+        // Jagiellońska / Focha avenue
+        [-50, 14], [-30, 14], [25, 14], [45, 14], [95, 14], [120, 14],
+        // Around Rondo Jagiellonów & Plac Wolności
+        [74 + 17, 14], [74 - 17, 14], [74, 14 + 17], [74, 14 - 17],
+        [15, -48], [-15, -48], [0, -64],
+        // Across bridges & Bazylika / Biedronka
+        [-66, 75], [74, 75], [74, 118], [96, 118], [145, -36],
+        // Park Kazimierza Wielkiego & ul. Gdańska
+        [-34, -8], [-6, -30], [0, -82], [0, 150],
+      ]
+      : [
+        // Straight north approaching Rondo Dmowskiego
+        [0, 92], [0, 86], [0, 80],
+        // Circle around Rondo Dmowskiego!
+        ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+          const a = (i / 8) * Math.PI * 2;
+          return [Math.sin(a) * 24, 60 + Math.cos(a) * 24];
+        }),
+        // Circle around Rondo de Gaulle'a (Palma)
+        ...[0, 1, 2, 3, 4, 5].map((i) => {
+          const a = (i / 6) * Math.PI * 2;
+          return [135 + Math.sin(a) * 19, 60 + Math.cos(a) * 19];
+        }),
+        // Plac Defilad loop around PKiN
+        [-14, 10], [-14, -2], [-14, -14], [-14, -26],
+        [-58, -26], [-58, -14], [-58, -2], [-58, 10],
+        // Marszałkowska north
+        [0, -25], [0, -35], [0, -45], [0, -55],
+        // Al. Jerozolimskie west & bridge east
+        [-50, 60], [-82, 60], [-115, 60], [65, 60], [88, 60], [235, 60], [250, 60],
+        // Park Świętokrzyski & Nowy Świat
+        [-36, -48], [-36, -76], [135, 10], [135, -10], [135, 110],
+        // South MDM
+        [0, 155], [0, 175], [74, 140], [-115, 140],
+      ];
 
     for (const [x, z] of coinPoints) {
       this.spawnPickup('coin', x, z);
     }
 
     // Repair wrenches
-    const repairs = [
-      [-56, 26], [74, 15], [135, -55], [-115, -35], [38, 140], [-115, 110], [194, -40],
-    ];
+    const repairs = this.cityId === 'bydgoszcz'
+      ? [[-66, 14], [74, -40], [145, 50], [-12, 118], [36, 118], [-158, 14]]
+      : [[-56, 26], [74, 15], [135, -55], [-115, -35], [38, 140], [-115, 110], [194, -40]];
     for (const [x, z] of repairs) {
       this.spawnPickup('repair', x, z);
     }
 
     // Turbo bolts
-    const turbos = [
-      [0, -92], [194, 110], [-66, -120], [74, 195], [-178, 60], [135, 140],
-    ];
+    const turbos = this.cityId === 'bydgoszcz'
+      ? [[0, -102], [74, 140], [-158, -50], [145, -110]]
+      : [[0, -92], [194, 110], [-66, -120], [74, 195], [-178, 60], [135, 140]];
     for (const [x, z] of turbos) {
       this.spawnPickup('turbo', x, z);
     }
@@ -624,9 +678,14 @@ export class SmashyWarszawaGame {
     this.initCivilianTraffic();
     this.initPickups();
 
-    // Spawn 2 initial Polish Police cars inside Zone 1 (Ścisłe Centrum) behind the player!
-    this.spawnEnemy('police', 0, 134);
-    this.spawnEnemy('police', -48, 128);
+    // Spawn 2 initial Polish Police cars inside Zone 1 behind the player!
+    if (this.cityId === 'bydgoszcz') {
+      this.spawnEnemy('police', 0, 146);
+      this.spawnEnemy('police', 46, 118);
+    } else {
+      this.spawnEnemy('police', 0, 134);
+      this.spawnEnemy('police', -48, 128);
+    }
 
     this.showBanner('★ POŚCIG ROZPOCZĘTY!', '#ffd026');
     this.updateOverlays();
@@ -834,6 +893,14 @@ export class SmashyWarszawaGame {
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+    });
+
+    // City switcher pills (Warszawa / Bydgoszcz)
+    document.querySelectorAll('[data-city]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.sound.unlock();
+        this.switchCity(btn.dataset.city);
+      });
     });
 
     // Buttons
@@ -1056,8 +1123,9 @@ export class SmashyWarszawaGame {
   }
 
   updateStreetZones() {
-    if (this.unlockedZone >= STREET_ZONES.length) return;
-    const next = STREET_ZONES[this.unlockedZone];
+    const zones = this.city.zones;
+    if (this.unlockedZone >= zones.length) return;
+    const next = zones[this.unlockedZone];
     if (this.runTime >= next.minTime || this.score >= next.minScore) {
       this.unlockedZone = next.id;
       this.world.setUnlockedZone(next.id);
@@ -1113,27 +1181,44 @@ export class SmashyWarszawaGame {
   }
 
   findEnemySpawnPoint() {
-    // Spawn on a road avenue inside currently unlocked Warsaw districts!
-    const b = STREET_ZONES[Math.max(0, this.unlockedZone - 1)].bounds;
+    // Spawn on a road avenue inside currently unlocked city districts!
+    const zones = this.city.zones;
+    const b = zones[Math.max(0, this.unlockedZone - 1)].bounds;
     for (let tries = 0; tries < 12; tries++) {
       const isNS = Math.random() > 0.5;
       let x, z;
       if (isNS) {
-        const road = ROADS_NS[Math.floor(Math.random() * ROADS_NS.length)];
+        const road = this.city.roadsNS[Math.floor(Math.random() * this.city.roadsNS.length)];
         x = road.x;
         z = this.player.z + (Math.random() > 0.5 ? 1 : -1) * (58 + Math.random() * 42);
       } else {
-        const road = ROADS_EW[Math.floor(Math.random() * ROADS_EW.length)];
+        const road = this.city.roadsEW[Math.floor(Math.random() * this.city.roadsEW.length)];
         z = road.z;
         x = this.player.x + (Math.random() > 0.5 ? 1 : -1) * (58 + Math.random() * 42);
       }
       if (x < b.minX + 6 || x > b.maxX - 6 || z < b.minZ + 6 || z > b.maxZ - 6) continue;
-      if (x > WORLD.RIVER_START_X - 4 && Math.abs(z - BRIDGE.z) > BRIDGE.width / 2 - 2) continue;
+      if (this.isPointInRiver(x, z)) continue;
       if (Math.hypot(x - this.player.x, z - this.player.z) < 52) continue;
       if (this.pointInBuilding(x, z, 3.0)) continue;
       return { x, z };
     }
     return null;
+  }
+
+  isPointInRiver(x, z) {
+    if (this.cityId === 'bydgoszcz') {
+      const r = BYDGOSZCZ_RIVER;
+      if (z > r.minZ + 1.5 && z < r.maxZ - 1.5) {
+        const onBridge = r.bridges.some((br) => Math.abs(x - br.x) < br.width / 2 - 0.5);
+        const onIsland = x > r.island.minX && x < r.island.maxX && z > r.island.minZ && z < r.island.maxZ;
+        return !onBridge && !onIsland;
+      }
+      return false;
+    }
+    if (x > WORLD.RIVER_START_X + 1.5 && x < WORLD.RIVER_END_X - 1.5) {
+      return Math.abs(z - BRIDGE.z) >= BRIDGE.width / 2 - 0.5;
+    }
+    return false;
   }
 
   pointInBuilding(x, z, pad = 1.5) {
@@ -1300,13 +1385,10 @@ export class SmashyWarszawaGame {
       }
     }
 
-    // Check Wisła River drowning (outside Most Poniatowskiego bridge!)
-    if (p.x > WORLD.RIVER_START_X + 1.5 && p.x < WORLD.RIVER_END_X - 1.5) {
-      const onBridge = Math.abs(p.z - BRIDGE.z) < BRIDGE.width / 2 - 0.5;
-      if (!onBridge) {
-        this.triggerGameOver('ZATOPIONY!');
-        return;
-      }
+    // Check river drowning (Wisła in Warszawa, Brda outside bridges & Wyspa Młyńska in Bydgoszcz!)
+    if (this.isPointInRiver(p.x, p.z)) {
+      this.triggerGameOver('ZATOPIONY!');
+      return;
     }
 
     // Visual update + chassis body roll & pitch
@@ -1490,9 +1572,12 @@ export class SmashyWarszawaGame {
       e.x += e.vx * dt;
       e.z += e.vz * dt;
 
-      // Stay out of Wisła river unless on bridge
-      if (e.x > WORLD.RIVER_START_X - 4 && Math.abs(e.z - BRIDGE.z) > BRIDGE.width / 2 - 2) {
+      // Stay out of river unless on a bridge
+      if (this.cityId === 'warszawa' && e.x > WORLD.RIVER_START_X - 4 && Math.abs(e.z - BRIDGE.z) > BRIDGE.width / 2 - 2) {
         e.x = WORLD.RIVER_START_X - 4;
+        e.angle += 1.2 * dt;
+      } else if (this.cityId === 'bydgoszcz' && this.isPointInRiver(e.x, e.z)) {
+        e.z = e.z < 75 ? BYDGOSZCZ_RIVER.minZ - 2 : BYDGOSZCZ_RIVER.maxZ + 2;
         e.angle += 1.2 * dt;
       }
 
@@ -1794,7 +1879,7 @@ export class SmashyWarszawaGame {
       }
 
       // Gently curve around roundabouts & avoid central tram tracks on crossings!
-      for (const rb of ROUNDABOUTS) {
+      for (const rb of this.city.roundabouts) {
         const dx = c.x - rb.x;
         const dz = c.z - rb.z;
         const dist = Math.hypot(dx, dz);
@@ -1997,15 +2082,15 @@ export class SmashyWarszawaGame {
 
   updateCamera(dt) {
     if (this.state === 'menu') {
-      // Dramatic sunlit orbit framing lower-scale PKiN, Rotunda PKO & Rondo Dmowskiego!
+      // Dramatic sunlit orbit framing active city's signature skyline!
       if (Math.abs(this.camera.fov - 44) > 0.05) {
         this.camera.fov = 44;
         this.camera.updateProjectionMatrix();
       }
       const a = this.time * 0.14 + 0.35;
-      const cx = -2;
-      const cz = 22;
-      this.camera.position.set(cx + Math.sin(a) * 122, 68, cz + Math.cos(a) * 122);
+      const cx = this.cityId === 'bydgoszcz' ? 6 : -2;
+      const cz = this.cityId === 'bydgoszcz' ? 42 : 22;
+      this.camera.position.set(cx + Math.sin(a) * 124, 68, cz + Math.cos(a) * 124);
       this.camera.lookAt(cx, 12, cz - 4);
       this.sun.position.set(cx + 85, 135, cz + 95);
       this.sun.target.position.set(cx, 0, cz);
@@ -2137,12 +2222,13 @@ export class SmashyWarszawaGame {
 
   drawMapTo(ctx, w, h, detailed = false) {
     ctx.clearRect(0, 0, w, h);
+    const isBdg = this.cityId === 'bydgoszcz';
 
     // Map bounds
-    const minX = -228;
-    const maxX = 285;
-    const minZ = -182;
-    const maxZ = 228;
+    const minX = isBdg ? -206 : -228;
+    const maxX = isBdg ? 180 : 285;
+    const minZ = isBdg ? -168 : -182;
+    const maxZ = isBdg ? 216 : 228;
     const toX = (x) => ((x - minX) / (maxX - minX)) * w;
     const toY = (z) => ((z - minZ) / (maxZ - minZ)) * h;
     const scale = detailed ? 2.4 : 1;
@@ -2151,62 +2237,60 @@ export class SmashyWarszawaGame {
     ctx.fillStyle = detailed ? 'rgba(24, 30, 38, 0.98)' : 'rgba(28, 34, 42, 0.86)';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle city blocks background grid on expanded map
-    if (detailed) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
-      ctx.fillRect(toX(-160), toY(-140), toX(200) - toX(-160), toY(190) - toY(-140));
+    // Rivers & Parks
+    if (isBdg) {
+      // Brda river (horizontal) + Wyspa Młyńska + Park Kazimierza Wielkiego
+      ctx.fillStyle = '#2e8bc0';
+      ctx.fillRect(0, toY(BYDGOSZCZ_RIVER.minZ), w, toY(BYDGOSZCZ_RIVER.maxZ) - toY(BYDGOSZCZ_RIVER.minZ));
+      ctx.fillStyle = '#4e9640';
+      const isl = BYDGOSZCZ_RIVER.island;
+      ctx.fillRect(toX(isl.minX), toY(isl.minZ), toX(isl.maxX) - toX(isl.minX), toY(isl.maxZ) - toY(isl.minZ));
+      ctx.fillRect(toX(-55), toY(-51), toX(-13) - toX(-55), toY(-9) - toY(-51));
+    } else {
+      // Wisła river (vertical) + Park Świętokrzyski
+      ctx.fillStyle = '#2e8bc0';
+      ctx.fillRect(toX(WORLD.RIVER_START_X), 0, toX(WORLD.RIVER_END_X) - toX(WORLD.RIVER_START_X), h);
+      ctx.fillStyle = '#4e9640';
+      ctx.fillRect(toX(-58), toY(-79), toX(-14) - toX(-58), toY(-45) - toY(-79));
     }
-
-    // Wisła river
-    ctx.fillStyle = '#2e8bc0';
-    ctx.fillRect(toX(WORLD.RIVER_START_X), 0, toX(WORLD.RIVER_END_X) - toX(WORLD.RIVER_START_X), h);
-
-    // Park Świętokrzyski
-    ctx.fillStyle = '#4e9640';
-    ctx.fillRect(toX(-58), toY(-79), toX(-14) - toX(-58), toY(-45) - toY(-79));
 
     // Roads
     ctx.strokeStyle = '#6c7582';
     ctx.lineWidth = detailed ? 14 : 5;
-    for (const r of ROADS_NS) {
+    for (const r of this.city.roadsNS) {
       ctx.beginPath();
       ctx.moveTo(toX(r.x), toY(r.minZ));
       ctx.lineTo(toX(r.x), toY(r.maxZ));
       ctx.stroke();
     }
-    for (const r of ROADS_EW) {
+    for (const r of this.city.roadsEW) {
       ctx.beginPath();
       ctx.moveTo(toX(r.minX), toY(r.z));
       ctx.lineTo(toX(r.maxX), toY(r.z));
       ctx.stroke();
     }
 
-    // Roadworks barrier indicators at closed exits (outer perimeter)
+    // Roadworks barrier indicators at closed outer exits
     ctx.fillStyle = '#d42b2b';
-    for (const r of ROADS_NS) {
-      ctx.fillRect(toX(r.x) - 4 * scale, toY(-174) - 1.5 * scale, 8 * scale, 3 * scale);
-      ctx.fillRect(toX(r.x) - 4 * scale, toY(220) - 1.5 * scale, 8 * scale, 3 * scale);
+    for (const r of this.city.roadsNS) {
+      ctx.fillRect(toX(r.x) - 4 * scale, toY(isBdg ? -160 : -174) - 1.5 * scale, 8 * scale, 3 * scale);
+      ctx.fillRect(toX(r.x) - 4 * scale, toY(isBdg ? 208 : 220) - 1.5 * scale, 8 * scale, 3 * scale);
     }
-    for (const r of ROADS_EW) {
-      ctx.fillRect(toX(-219) - 1.5 * scale, toY(r.z) - 4 * scale, 3 * scale, 8 * scale);
+    for (const r of this.city.roadsEW) {
+      ctx.fillRect(toX(isBdg ? -198 : -219) - 1.5 * scale, toY(r.z) - 4 * scale, 3 * scale, 8 * scale);
+      if (isBdg) ctx.fillRect(toX(170) - 1.5 * scale, toY(r.z) - 4 * scale, 3 * scale, 8 * scale);
     }
-    ctx.fillRect(toX(278) - 1.5 * scale, toY(BRIDGE.z) - 4 * scale, 3 * scale, 8 * scale);
+    if (!isBdg) ctx.fillRect(toX(278) - 1.5 * scale, toY(BRIDGE.z) - 4 * scale, 3 * scale, 8 * scale);
 
     // Shade still-locked district zones subtly + draw glowing amber bars on active closed zone gates!
-    const zBounds = STREET_ZONES[Math.max(0, this.unlockedZone - 1)].bounds;
+    const zones = this.city.zones;
+    const zBounds = zones[Math.max(0, this.unlockedZone - 1)].bounds;
     ctx.fillStyle = 'rgba(10, 14, 20, 0.44)';
-    if (zBounds.maxX < 280) {
-      ctx.fillRect(toX(zBounds.maxX), 0, w - toX(zBounds.maxX), h);
-    }
-    if (zBounds.minX > -222) {
-      ctx.fillRect(0, 0, toX(zBounds.minX), h);
-    }
-    if (zBounds.minZ > -176) {
-      ctx.fillRect(toX(zBounds.minX), 0, toX(zBounds.maxX) - toX(zBounds.minX), toY(zBounds.minZ));
-    }
-    if (zBounds.maxZ < 222) {
-      ctx.fillRect(toX(zBounds.minX), toY(zBounds.maxZ), toX(zBounds.maxX) - toX(zBounds.minX), h - toY(zBounds.maxZ));
-    }
+    if (zBounds.maxX < maxX) ctx.fillRect(toX(zBounds.maxX), 0, w - toX(zBounds.maxX), h);
+    if (zBounds.minX > minX) ctx.fillRect(0, 0, toX(zBounds.minX), h);
+    if (zBounds.minZ > minZ) ctx.fillRect(toX(zBounds.minX), 0, toX(zBounds.maxX) - toX(zBounds.minX), toY(zBounds.minZ));
+    if (zBounds.maxZ < maxZ) ctx.fillRect(toX(zBounds.minX), toY(zBounds.maxZ), toX(zBounds.maxX) - toX(zBounds.minX), h - toY(zBounds.maxZ));
+
     ctx.fillStyle = '#ffd026';
     for (const zg of this.world.zoneGates) {
       if (zg.open) continue;
@@ -2215,23 +2299,46 @@ export class SmashyWarszawaGame {
       else ctx.fillRect(toX(zg.cx) - 5 * scale, toY(zg.cz) - 2 * scale, 10 * scale, 4 * scale);
     }
 
-    // PKiN landmark square
-    ctx.fillStyle = '#e6dcc8';
-    ctx.fillRect(toX(-52), toY(-22), toX(-20) - toX(-52), toY(10) - toY(-22));
-
-    // Biedronka supermarket marker (yellow square with red outline!)
-    ctx.fillStyle = '#ffd400';
-    ctx.strokeStyle = '#e01b24';
-    ctx.lineWidth = detailed ? 2.5 : 1.5;
-    const bx = toX(90);
-    const by = toY(90);
-    const bw = toX(120) - toX(90);
-    const bh = toY(112) - toY(90);
-    ctx.fillRect(bx, by, bw, bh);
-    ctx.strokeRect(bx, by, bw, bh);
+    // Key landmarks
+    if (isBdg) {
+      // Stary Rynek
+      ctx.fillStyle = '#d5ccba';
+      ctx.fillRect(toX(-24), toY(108), toX(24) - toX(-24), toY(142) - toY(108));
+      // Spichrze
+      ctx.fillStyle = '#9b3e2d';
+      ctx.fillRect(toX(18), toY(36), toX(46) - toX(18), toY(50) - toY(36));
+      // Bazylika green dome
+      ctx.fillStyle = '#3f8b75';
+      ctx.beginPath();
+      ctx.arc(toX(110), toY(-36), 6 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      // Opera Nova
+      ctx.fillStyle = '#bdefff';
+      ctx.beginPath();
+      ctx.arc(toX(-96), toY(38), 6 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      // Biedronka
+      ctx.fillStyle = '#ffd400';
+      ctx.strokeStyle = '#e01b24';
+      ctx.lineWidth = detailed ? 2.5 : 1.5;
+      ctx.fillRect(toX(96), toY(138), toX(124) - toX(96), toY(158) - toY(138));
+      ctx.strokeRect(toX(96), toY(138), toX(124) - toX(96), toY(158) - toY(138));
+    } else {
+      ctx.fillStyle = '#e6dcc8';
+      ctx.fillRect(toX(-52), toY(-22), toX(-20) - toX(-52), toY(10) - toY(-22));
+      ctx.fillStyle = '#ffd400';
+      ctx.strokeStyle = '#e01b24';
+      ctx.lineWidth = detailed ? 2.5 : 1.5;
+      const bx = toX(90);
+      const by = toY(90);
+      const bw = toX(120) - toX(90);
+      const bh = toY(112) - toY(90);
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeRect(bx, by, bw, bh);
+    }
 
     // Roundabouts
-    for (const rb of ROUNDABOUTS) {
+    for (const rb of this.city.roundabouts) {
       ctx.fillStyle = '#6c7582';
       ctx.beginPath();
       ctx.arc(toX(rb.x), toY(rb.z), 7 * scale, 0, Math.PI * 2);
@@ -2255,28 +2362,43 @@ export class SmashyWarszawaGame {
         ctx.fillText(txt, toX(x), toY(z));
       };
 
-      drawLabel('PKiN', -36, -6, '#2b241d');
-      drawLabel('Park Świętokrzyski', -36, -62, '#eaffd0');
-      drawLabel('Dworzec Centr.', -89, 25, '#ffe066');
-      drawLabel('Złote Tarasy', -89, -20, '#8fe8ff');
-      drawLabel('Rotunda', 36, 28, '#bdefff');
-      drawLabel('Novotel', 36, 98, '#bfe8e8');
-      drawLabel('BIEDRONKA', 105, 102, '#e01b24');
-      drawLabel('Palma', 135, 42, '#b7f5a6');
-      drawLabel('Rondo Dmowskiego', 0, 82, '#fff7d6');
-      drawLabel('Al. Jerozolimskie', -145, 50, '#dce3ec');
-      drawLabel('Marszałkowska', 0, -125, '#dce3ec');
-      drawLabel('Świętokrzyska', 70, -104, '#dce3ec');
-      drawLabel('WISŁA', 244, -40, '#dff4ff');
-      drawLabel('Most Poniatowskiego', 214, 80, '#fff7d6');
+      if (isBdg) {
+        drawLabel('Spichrze', 32, 43, '#ffe4b5');
+        drawLabel('Opera Nova', -96, 38, '#bdefff');
+        drawLabel('Wyspa Młyńska', -32, 75, '#eaffd0');
+        drawLabel('Bazylika', 110, -36, '#d9ffea');
+        drawLabel('Stary Rynek', 0, 126, '#2b241d');
+        drawLabel('Fontanna Potop', -34, -30, '#eaffd0');
+        drawLabel('Rondo Jagiellonów', 74, 34, '#fff7d6');
+        drawLabel('Plac Wolności', 0, -64, '#fff7d6');
+        drawLabel('BIEDRONKA', 110, 148, '#e01b24');
+        drawLabel('BRDA', -145, 75, '#dff4ff');
+        drawLabel('ul. Gdańska', 0, -104, '#dce3ec');
+        drawLabel('ul. Jagiellońska', -30, 0, '#dce3ec');
+      } else {
+        drawLabel('PKiN', -36, -6, '#2b241d');
+        drawLabel('Park Świętokrzyski', -36, -62, '#eaffd0');
+        drawLabel('Dworzec Centr.', -89, 25, '#ffe066');
+        drawLabel('Złote Tarasy', -89, -20, '#8fe8ff');
+        drawLabel('Rotunda', 36, 28, '#bdefff');
+        drawLabel('Novotel', 36, 98, '#bfe8e8');
+        drawLabel('BIEDRONKA', 105, 102, '#e01b24');
+        drawLabel('Palma', 135, 42, '#b7f5a6');
+        drawLabel('Rondo Dmowskiego', 0, 82, '#fff7d6');
+        drawLabel('Al. Jerozolimskie', -145, 50, '#dce3ec');
+        drawLabel('Marszałkowska', 0, -125, '#dce3ec');
+        drawLabel('Świętokrzyska', 70, -104, '#dce3ec');
+        drawLabel('WISŁA', 244, -40, '#dff4ff');
+        drawLabel('Most Poniatowskiego', 214, 80, '#fff7d6');
+      }
 
-      if (this.unlockedZone < STREET_ZONES.length) {
-        const nextZ = STREET_ZONES[this.unlockedZone];
+      if (this.unlockedZone < zones.length) {
+        const nextZ = zones[this.unlockedZone];
         ctx.font = '900 13px system-ui, sans-serif';
-        drawLabel(`Następne ulice (${nextZ.minTime}s / ${nextZ.minScore} pkt): ${nextZ.name}`, 28, -162, '#ffd026');
+        drawLabel(`Następne ulice (${nextZ.minTime}s / ${nextZ.minScore} pkt): ${nextZ.name}`, isBdg ? -12 : 28, isBdg ? -146 : -162, '#ffd026');
       } else {
         ctx.font = '900 13px system-ui, sans-serif';
-        drawLabel('CAŁE CENTRUM WARSZAWY OTWARTE! (5/5)', 28, -162, '#2ecc71');
+        drawLabel(`CAŁE CENTRUM ${this.city.label} OTWARTE!`, isBdg ? -12 : 28, isBdg ? -146 : -162, '#2ecc71');
       }
     }
 

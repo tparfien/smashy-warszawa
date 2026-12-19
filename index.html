@@ -125,6 +125,44 @@
       color: #fff7d6;
     }
 
+    .city-switcher {
+      display: inline-flex;
+      gap: 6px;
+      margin-top: 12px;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .city-pill {
+      appearance: none;
+      border: none;
+      cursor: pointer;
+      padding: 7px 18px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #cbd5e1;
+      background: transparent;
+      transition: background 0.14s ease, color 0.14s ease, transform 0.1s ease;
+    }
+
+    .city-pill:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .city-pill.active {
+      background: var(--gold);
+      color: #141a24;
+      box-shadow: 0 2px 10px rgba(255, 208, 38, 0.45);
+    }
+
     .menu-bottom {
       width: min(1140px, 100%);
       display: flex;
@@ -920,10 +958,14 @@
     <div class="menu-top">
       <div class="badge-row">
         <span class="warsaw-stripe"><span></span><span></span></span>
-        <span>Centrum Warszawy • PKiN • Rondo Dmowskiego • Wisła</span>
+        <span id="city-badge-text">Centrum Warszawy • PKiN • Rondo Dmowskiego • Wisła</span>
       </div>
-      <h1 class="game-title">SMASHY <span>WARSZAWA</span></h1>
-      <p class="subtitle">Uciekaj przed Policją, AT, Śmigłowcem i Czołgiem!</p>
+      <h1 class="game-title" id="game-title">SMASHY <span>WARSZAWA</span></h1>
+      <p class="subtitle" id="city-subtitle">Uciekaj przed Policją, AT, Śmigłowcem i Czołgiem!</p>
+      <div class="city-switcher" role="tablist" aria-label="Wybór miasta">
+        <button type="button" class="city-pill active" data-city="warszawa">Warszawa</button>
+        <button type="button" class="city-pill" data-city="bydgoszcz">Bydgoszcz</button>
+      </div>
     </div>
 
     <div class="menu-bottom">
@@ -988,7 +1030,7 @@
 
     <div class="hud-bottom">
       <div class="minimap-wrap" id="minimap-btn" role="button" tabindex="0" title="Kliknij lub naciśnij M, aby powiększyć mapę">
-        <span class="minimap-label"><span>CENTRUM</span><span>[M] ⤢</span></span>
+        <span class="minimap-label"><span id="minimap-city-label">CENTRUM</span><span>[M] ⤢</span></span>
         <canvas id="minimap" width="166" height="132"></canvas>
       </div>
       <div class="controls-hint">
@@ -1015,7 +1057,7 @@
   <div id="map-overlay" class="modal-backdrop hidden">
     <div class="map-modal-card">
       <div class="map-modal-header">
-        <span class="map-modal-title">Mapa Centrum Warszawy (Pauza)</span>
+        <span class="map-modal-title" id="map-modal-title">Mapa Centrum Warszawy (Pauza)</span>
         <button type="button" class="btn-secondary" id="btn-close-map" style="padding:8px 16px;font-size:12px;">WZNÓW [M]</button>
       </div>
       <canvas id="big-map" width="640" height="508"></canvas>

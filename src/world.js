@@ -15,7 +15,9 @@ import {
 
 export class WarsawWorld {
   constructor(scene) {
-    this.scene = scene;
+    this.parentScene = scene;
+    this.scene = new THREE.Group();
+    this.parentScene.add(this.scene);
     this.colliders = []; // Static AABB: { minX, maxX, minZ, maxZ, kind }
     this.circleColliders = []; // Static Circle: { x, z, r, kind }
     this.props = []; // Smashable props: { mesh, x, z, r, alive, vx, vy, vz, rx, ry, rz, kind, life }
@@ -42,6 +44,10 @@ export class WarsawWorld {
     this.buildPerimeterAndBackdrop();
     this.buildZoneGates();
     this.buildStreetProps();
+  }
+
+  dispose() {
+    this.parentScene.remove(this.scene);
   }
 
   addAABB(cx, cz, w, d, kind = 'building') {

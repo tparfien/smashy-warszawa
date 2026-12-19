@@ -497,14 +497,14 @@ export function createWarsawBusMesh() {
   return { root, body, length: 11.4, width: 2.7 };
 }
 
-export function createWarsawTramMesh() {
+export function createWarsawTramMesh(bodyColor = COLORS.tramYellow, stripeColor = COLORS.tramRed) {
   const root = new THREE.Group();
   const sections = [-6.8, 0, 6.8];
   for (const sz of sections) {
-    addBox(root, 2.55, 1.05, 6.2, 0, 1.05, sz, COLORS.tramRed);
-    addBox(root, 2.58, 1.6, 6.22, 0, 2.35, sz, COLORS.tramYellow);
+    addBox(root, 2.55, 1.05, 6.2, 0, 1.05, sz, stripeColor);
+    addBox(root, 2.58, 1.6, 6.22, 0, 2.35, sz, bodyColor);
     addBox(root, 2.62, 0.92, 5.4, 0, 2.32, sz, 0x1e2e3d, { castShadow: false });
-    addBox(root, 2.6, 0.35, 6.22, 0, 3.25, sz, COLORS.tramYellow);
+    addBox(root, 2.6, 0.35, 6.22, 0, 3.25, sz, bodyColor);
     // Dark accordion connector
     if (sz < 6) {
       addBox(root, 2.25, 2.45, 0.95, 0, 1.9, sz + 3.4, 0x2c3036, { castShadow: false });

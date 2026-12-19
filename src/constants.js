@@ -336,6 +336,111 @@ export const UPGRADE_META = [
   { key: 'turbo', label: 'Turbo', icon: '🔥' },
 ];
 
+// Bydgoszcz Downtown Layout (horizontal Brda river with 3 bridges & Wyspa Młyńska!)
+export const BYDGOSZCZ_ROADS_NS = [
+  { id: 'kruszwicka', name: 'Kruszwicka / Focha W', x: -158, width: 18, minZ: -170, maxZ: 215, tram: false, lanes: 2 },
+  { id: 'focha', name: 'Focha / Grudziądzka', x: -66, width: 20, minZ: -170, maxZ: 215, tram: true, lanes: 2 },
+  { id: 'gdanska', name: 'ul. Gdańska / Mostowa', x: 0, width: 22, minZ: -170, maxZ: 215, tram: false, lanes: 2 },
+  { id: 'bernardynska', name: 'Bernardyńska / 3 Maja', x: 74, width: 22, minZ: -170, maxZ: 215, tram: true, lanes: 2 },
+  { id: 'ossolinskich', name: 'al. Ossolińskich / Toruńska', x: 145, width: 18, minZ: -170, maxZ: 215, tram: false, lanes: 2 },
+];
+
+export const BYDGOSZCZ_ROADS_EW = [
+  { id: 'kamienna', name: 'ul. Kamienna', z: -120, width: 18, minX: -195, maxX: 195, tram: false, lanes: 2 },
+  { id: 'jagiellonska', name: 'ul. Jagiellońska / Focha', z: 14, width: 26, minX: -195, maxX: 195, tram: true, lanes: 2 },
+  { id: 'dluga', name: 'ul. Długa / Stary Rynek', z: 118, width: 18, minX: -195, maxX: 195, tram: false, lanes: 2 },
+  { id: 'torunska_s', name: 'ul. Wały Jagiellońskie', z: 180, width: 20, minX: -195, maxX: 195, tram: false, lanes: 2 },
+];
+
+export const BYDGOSZCZ_ROUNDABOUTS = [
+  { id: 'jagiellonow', name: 'Rondo Jagiellonów', x: 74, z: 14, innerRadius: 11, outerRadius: 26 },
+  { id: 'wolnosci', name: 'Plac Wolności', x: 0, z: -48, innerRadius: 10, outerRadius: 23 },
+];
+
+export const BYDGOSZCZ_ZONES = [
+  {
+    id: 1,
+    minTime: 0,
+    minScore: 0,
+    name: 'Ścisłe Centrum (Brda, Spichrze, Opera)',
+    bounds: { minX: -102, maxX: 88, minZ: -86, maxZ: 148 },
+  },
+  {
+    id: 2,
+    minTime: 20,
+    minScore: 350,
+    name: 'Bazylika św. Wincentego i Biedronka!',
+    bounds: { minX: -102, maxX: 168, minZ: -86, maxZ: 148 },
+  },
+  {
+    id: 3,
+    minTime: 45,
+    minScore: 950,
+    name: 'Zachód (Kruszwicka i Rondo Grunwaldzkie)!',
+    bounds: { minX: -195, maxX: 168, minZ: -86, maxZ: 148 },
+  },
+  {
+    id: 4,
+    minTime: 75,
+    minScore: 1800,
+    name: 'ul. Kamienna i Wały Jagiellońskie!',
+    bounds: { minX: -195, maxX: 168, minZ: -158, maxZ: 205 },
+  },
+];
+
+export const BYDGOSZCZ_RIVER = {
+  minZ: 56,
+  maxZ: 94,
+  bridges: [
+    { x: -66, width: 20 },
+    { x: 0, width: 22 },
+    { x: 74, width: 22 },
+  ],
+  island: { minX: -50, maxX: -14, minZ: 60, maxZ: 90 }, // Wyspa Młyńska!
+};
+
+export const CITY_CONFIGS = {
+  warszawa: {
+    id: 'warszawa',
+    label: 'WARSZAWA',
+    badge: 'Centrum Warszawy • PKiN • Rondo Dmowskiego • Wisła',
+    subtitle: 'Uciekaj przed Policją, AT, Śmigłowcem i Czołgiem!',
+    minimapTitle: 'CENTRUM',
+    mapTitle: 'Mapa Centrum Warszawy (Pauza)',
+    roadsNS: ROADS_NS,
+    roadsEW: ROADS_EW,
+    roundabouts: ROUNDABOUTS,
+    zones: STREET_ZONES,
+    spawn: WORLD.PLAYER_SPAWN,
+    tramColors: { body: 0xf5c400, stripe: 0xd42b2b },
+    tramSpecs: [
+      { axis: 'z', lane: -1.7, pos: -120, dir: 1, speed: 18 },
+      { axis: 'z', lane: 1.7, pos: 145, dir: -1, speed: 18 },
+      { axis: 'x', lane: 60 - 1.7, pos: -140, dir: 1, speed: 17 },
+      { axis: 'x', lane: 60 + 1.7, pos: 165, dir: -1, speed: 17 },
+    ],
+  },
+  bydgoszcz: {
+    id: 'bydgoszcz',
+    label: 'BYDGOSZCZ',
+    badge: 'Centrum Bydgoszczy • Spichrze • Opera Nova • Bazylika • Brda',
+    subtitle: 'Pościg nad Brdą, Wyspą Młyńską i Starym Rynkiem!',
+    minimapTitle: 'BYDGOSZCZ',
+    mapTitle: 'Mapa Centrum Bydgoszczy (Pauza)',
+    roadsNS: BYDGOSZCZ_ROADS_NS,
+    roadsEW: BYDGOSZCZ_ROADS_EW,
+    roundabouts: BYDGOSZCZ_ROUNDABOUTS,
+    zones: BYDGOSZCZ_ZONES,
+    spawn: { x: 0, z: 118, angle: Math.PI }, // Stary Rynek facing north across Brda & Spichrze!
+    tramColors: { body: 0xf2f5f8, stripe: 0x0066b3 },
+    tramSpecs: [
+      { axis: 'x', lane: 14 - 1.7, pos: -130, dir: 1, speed: 17 },
+      { axis: 'x', lane: 14 + 1.7, pos: 120, dir: -1, speed: 17 },
+      { axis: 'z', lane: 74 - 1.7, pos: -95, dir: 1, speed: 16 },
+    ],
+  },
+};
+
 // Wanted level thresholds (score / survival combined points)
 export const WANTED_THRESHOLDS = [
   { stars: 1, minScore: 0, maxPolice: 3, maxSwat: 0, heli: false, tank: false, roadblocks: false, label: 'PATROL' },
