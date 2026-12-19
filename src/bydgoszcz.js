@@ -290,79 +290,194 @@ export class BydgoszczWorld {
   }
 
   buildSpichrzeAndWalker() {
-    // ICONIC BYDGOSZCZ SPICHRZE (stepped mur pruski granaries with X-bracing, hoists & brick quay!)
+    // ICONIC BYDGOSZCZ SPICHRZE (ul. Grodzka 7-11) — true pitched triangular gable roofs facing the Brda!
     const sx = 32;
     const sz = 43;
     const g = new THREE.Group();
     g.position.set(sx, 0, sz);
 
-    // Wooden riverside promenade deck + red-brick quay base
-    addBox(g, 42, 0.45, 5.2, 0, 0.14, 7.6, 0x9b6d41, { castShadow: false });
-    addBox(g, 42, 0.5, 1.0, 0, 0.25, 10.1, 0xd4cbb8, { castShadow: false });
+    // Wooden riverside promenade deck, brick quay wall & harbor bollards
+    addBox(g, 42, 0.45, 5.2, 0, 0.14, 7.8, 0x9b6d41, { castShadow: false });
+    addBox(g, 42, 0.52, 1.0, 0, 0.26, 10.3, 0xd4cbb8, { castShadow: false });
+    for (let bx = -18; bx <= 18; bx += 6) {
+      addBox(g, 0.34, 0.85, 0.34, bx, 0.65, 10.2, 0x262b30, { castShadow: false });
+    }
+    // Warm vintage promenade lamps
+    for (const lx of [-15, 0, 15]) {
+      addBox(g, 0.22, 3.6, 0.22, lx, 1.8, 9.6, 0x2b3036, { castShadow: false });
+      addBox(g, 0.55, 0.55, 0.55, lx, 3.7, 9.6, stdMat(0xffe7a3, { emissive: 0xffc14d, emissiveIntensity: 0.9 }), { castShadow: false });
+    }
 
-    const makeTimberTex = (bgHex) => {
+    // Crisp terracotta roof tile procedural texture
+    const tileTex = (() => {
       const c = document.createElement('canvas');
       c.width = 128; c.height = 128;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = bgHex;
+      ctx.fillStyle = '#a6412f';
       ctx.fillRect(0, 0, 128, 128);
-      // Iconic mur pruski dark timber framing + diagonal St. Andrew's X-braces!
-      ctx.strokeStyle = '#362113';
-      ctx.lineWidth = 6;
-      for (let x = 0; x <= 128; x += 32) {
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 128); ctx.stroke();
+      for (let y = 0; y < 128; y += 12) {
+        ctx.fillStyle = (y / 12) % 2 === 0 ? 'rgba(65,18,10,0.22)' : 'rgba(255,190,150,0.08)';
+        ctx.fillRect(0, y, 128, 6);
+        for (let x = ((y / 12) % 2) * 8; x < 128; x += 16) {
+          ctx.fillStyle = 'rgba(55,15,8,0.18)';
+          ctx.fillRect(x, y, 2, 12);
+        }
       }
-      for (let y = 0; y <= 128; y += 32) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(128, y); ctx.stroke();
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      return new THREE.MeshStandardMaterial({ map: t, roughness: 0.78 });
+    })();
+
+    // Detailed mur pruski timber-framed wall texture with brick infill base & shutters
+    const makeTimberTex = (bgHex, brickBase = false) => {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 256, 256);
+
+      if (brickBase) {
+        ctx.fillStyle = '#9c4c3a';
+        ctx.fillRect(0, 188, 256, 68);
+        for (let y = 188; y < 256; y += 8) {
+          ctx.fillStyle = 'rgba(50,15,10,0.24)';
+          ctx.fillRect(0, y, 256, 1);
+        }
       }
+
+      // Dark oak vertical & horizontal beams
+      ctx.strokeStyle = '#331f12';
+      ctx.lineWidth = 8;
+      for (let x = 0; x <= 256; x += 64) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke();
+      }
+      for (let y = 0; y <= 256; y += 64) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+      }
+      // Classic diagonal bracing in corner & mid bays
+      ctx.lineWidth = 5;
+      for (const [bx, by] of [[0, 0], [192, 0], [0, 128], [192, 128]]) {
+        ctx.beginPath(); ctx.moveTo(bx, by + 64); ctx.lineTo(bx + 64, by); ctx.stroke();
+      }
+      for (const [bx, by] of [[64, 64], [128, 64]]) {
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + 64, by + 64); ctx.stroke();
+      }
+
+      // Neat vertical columns of dark wooden granary shutters
+      for (const wy of [16, 80, 144]) {
+        for (const wx of [18, 82, 146, 210]) {
+          ctx.fillStyle = '#231911';
+          ctx.fillRect(wx, wy, 28, 34);
+          ctx.fillStyle = '#4e331f';
+          ctx.fillRect(wx + 2, wy + 2, 11, 30);
+          ctx.fillRect(wx + 15, wy + 2, 11, 30);
+        }
+      }
+
+      // Ground-floor heavy oak arched warehouse double doors
+      ctx.fillStyle = '#4a2e1a';
+      ctx.fillRect(96, 200, 64, 56);
+      ctx.strokeStyle = '#23160d';
       ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(0, 32); ctx.lineTo(32, 0); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(96, 0); ctx.lineTo(128, 32); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, 96); ctx.lineTo(32, 128); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(96, 128); ctx.lineTo(128, 96); ctx.stroke();
-      // Shuttered historic granary hatches
-      ctx.fillStyle = '#241c15';
-      for (const wy of [40, 72]) {
-        ctx.fillRect(41, wy, 14, 16);
-        ctx.fillRect(73, wy, 14, 16);
-      }
-      // Subtle arched loading door at bottom center
-      ctx.fillStyle = '#5c3821';
-      ctx.fillRect(50, 98, 28, 30);
+      ctx.strokeRect(96, 200, 64, 56);
+      ctx.beginPath(); ctx.moveTo(128, 200); ctx.lineTo(128, 256); ctx.stroke();
+
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
       return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 });
     };
 
-    // Classic stepped Bydgoszcz silhouette (3 tall main granaries + 2 flanking annexes!)
-    const specs = [
-      { ox: -16.5, w: 6.2, h: 7.4, d: 9.0, bg: '#eadfc9' },
-      { ox: -9.8, w: 8.0, h: 10.6, d: 11.2, bg: '#f0e4cd' },
-      { ox: -0.6, w: 9.2, h: 12.8, d: 12.6, bg: '#e6d3b1' },
-      { ox: 9.0, w: 8.4, h: 10.2, d: 11.0, bg: '#eddbb9' },
-      { ox: 16.5, w: 6.0, h: 7.2, d: 8.8, bg: '#dfd0b5' },
-    ];
-    for (const sp of specs) {
-      addBox(g, sp.w, sp.h, sp.d, sp.ox, sp.h / 2, 0, makeTimberTex(sp.bg));
-      // Ground-floor stone foundation plinth
-      addBox(g, sp.w + 0.3, 1.4, sp.d + 0.3, sp.ox, 0.7, 0, 0x8f8272, { castShadow: false });
-      // Steep red-tile Bydgoszcz granary roofs!
-      addBox(g, sp.w + 0.6, 1.6, sp.d + 0.8, sp.ox, sp.h + 0.8, 0, 0x9b3e2d);
-      addBox(g, sp.w - 0.5, 1.9, sp.d * 0.66, sp.ox, sp.h + 2.3, 0, 0x873425);
-      addBox(g, sp.w - 1.4, 1.4, sp.d * 0.34, sp.ox, sp.h + 3.5, 0, 0x732a1d);
-      // Iconic projecting wooden granary hoist beam on main trio!
-      if (sp.h > 9) {
-        addBox(g, 0.45, 0.45, 2.6, sp.ox, sp.h + 1.8, sp.d / 2 + 1.0, 0x3b2618, { castShadow: false });
+    // Helper: create a TRUE steep triangular gable prism (ridge along Z, gables facing Brda +Z & Grodzka -Z!)
+    const addGable = (ox, w, wallH, roofH, d, wallMat, hasHoist) => {
+      // Main timber-framed body
+      addBox(g, w, wallH, d, ox, wallH / 2, 0, wallMat);
+      // Granite foundation plinth
+      addBox(g, w + 0.3, 1.0, d + 0.3, ox, 0.5, 0, 0x8a7e6e, { castShadow: false });
+
+      // Triangular timber-framed gable wall extruded along Z
+      const gableShape = new THREE.Shape();
+      gableShape.moveTo(-w / 2, 0);
+      gableShape.lineTo(w / 2, 0);
+      gableShape.lineTo(0, roofH);
+      gableShape.closePath();
+
+      const gableGeo = new THREE.ExtrudeGeometry(gableShape, {
+        depth: d,
+        bevelEnabled: false,
+      });
+      gableGeo.translate(0, 0, -d / 2);
+      const gableMesh = new THREE.Mesh(gableGeo, wallMat);
+      gableMesh.position.set(ox, wallH, 0);
+      gableMesh.castShadow = true;
+      gableMesh.receiveShadow = true;
+      g.add(gableMesh);
+
+      // Steep pitched red terracotta roof slabs left & right (exact overhang!)
+      const halfW = w / 2 + 0.45;
+      const slopeLen = Math.hypot(halfW, roofH) + 0.25;
+      const angle = Math.atan2(roofH, halfW);
+      for (const side of [-1, 1]) {
+        const slope = new THREE.Mesh(
+          new THREE.BoxGeometry(slopeLen, 0.42, d + 1.15),
+          tileTex
+        );
+        slope.position.set(
+          ox + side * (halfW / 2),
+          wallH + roofH / 2 + 0.08,
+          0
+        );
+        slope.rotation.z = -side * angle;
+        slope.castShadow = true;
+        slope.receiveShadow = true;
+        g.add(slope);
+
+        // Exposed dark-walnut bargeboards edging front & back gable slopes
+        for (const zf of [-(d / 2 + 0.56), d / 2 + 0.56]) {
+          const barge = new THREE.Mesh(
+            new THREE.BoxGeometry(slopeLen + 0.15, 0.55, 0.22),
+            stdMat(0x2d1b10)
+          );
+          barge.position.set(ox + side * (halfW / 2), wallH + roofH / 2 + 0.08, zf);
+          barge.rotation.z = -side * angle;
+          g.add(barge);
+        }
       }
+      // Roof ridge cap
+      addBox(g, 0.5, 0.45, d + 1.25, ox, wallH + roofH + 0.25, 0, 0x6b261b, { castShadow: false });
+      // Tiny dark attic hatch facing the Brda
+      addBox(g, 1.35, 1.7, 0.28, ox, wallH + roofH * 0.42, d / 2 + 0.1, 0x261a11, { castShadow: false });
+      // Iconic wooden sack-hoist beam projecting out of gable peak!
+      if (hasHoist) {
+        addBox(g, 0.36, 0.36, 2.3, ox, wallH + roofH * 0.72, d / 2 + 1.0, 0x2d1b10, { castShadow: false });
+        addBox(g, 0.14, 1.6, 0.14, ox, wallH + roofH * 0.72 - 0.85, d / 2 + 2.0, 0x222222, { castShadow: false });
+      }
+    };
+
+    // Authentic Bydgoszcz logo trio (Grodzka 7, 9, 11) + flanking annexes with true pitched gables!
+    const granaries = [
+      { ox: -16.8, w: 6.4, wallH: 5.8, roofH: 4.4, d: 10.2, bg: '#e8dcc6', brick: true, hoist: false },
+      { ox: -9.5, w: 8.0, wallH: 8.4, roofH: 6.0, d: 12.2, bg: '#f2e8d5', brick: true, hoist: true },
+      { ox: -0.2, w: 9.8, wallH: 7.2, roofH: 6.8, d: 13.0, bg: '#ead9bc', brick: false, hoist: true },
+      { ox: 9.4, w: 8.6, wallH: 9.0, roofH: 6.4, d: 12.4, bg: '#f0e2c9', brick: true, hoist: true },
+      { ox: 16.9, w: 6.2, wallH: 5.6, roofH: 4.3, d: 10.0, bg: '#dfd0b4', brick: false, hoist: false },
+    ];
+    for (const sp of granaries) {
+      addGable(sp.ox, sp.w, sp.wallH, sp.roofH, sp.d, makeTimberTex(sp.bg, sp.brick), sp.hoist);
     }
 
+    // Small tasteful brick chimney on center granary
+    addBox(g, 1.1, 2.8, 1.1, -3.2, 13.8, -2.5, 0x8f4132, { castShadow: false });
+
+    // Clean plaque mounted on the riverside quay apron (leaves the iconic 3 gables unobstructed!)
     const spTex = createSignTexture('SPICHRZE NAD BRDĄ', '#3b2618', '#ffd88a', {
-      width: 320, height: 50, font: '900 28px system-ui, sans-serif',
+      width: 320, height: 50, border: '#d4b483', borderWidth: 4, font: '900 28px system-ui, sans-serif',
     });
-    addBox(g, 14, 1.8, 0.35, -0.5, 7.6, 6.7, new THREE.MeshBasicMaterial({ map: spTex }), { castShadow: false });
+    addBox(g, 10.5, 1.5, 0.3, 0, 1.35, 9.85, new THREE.MeshBasicMaterial({ map: spTex }), { castShadow: false });
 
     this.root.add(g);
-    this.addAABB(sx, sz, 39, 13, 'building');
+    this.addAABB(sx, sz, 40, 13.5, 'building');
 
     // "Przechodzący przez rzekę" iconic balancing sculpture over the Brda!
     addBox(this.root, 0.35, 11.5, 0.35, 21, 5.75, 54, 0x22262b, { castShadow: false });
@@ -371,10 +486,10 @@ export class BydgoszczWorld {
     const fig = new THREE.Group();
     fig.position.set(21, 11.9, 75);
     fig.rotation.z = 0.14;
-    addBox(fig, 0.72, 2.3, 0.72, 0, 0.4, 0, 0x1f2124, { castShadow: false }); // torso
-    addBox(fig, 0.62, 0.62, 0.62, 0, 1.9, 0, 0x1f2124, { castShadow: false }); // head
-    addBox(fig, 5.6, 0.16, 0.16, 0, 0.9, 0, 0x111214, { castShadow: false }); // balancing pole!
-    addBox(fig, 0.38, 0.22, 0.7, 0.1, -0.95, 0.2, 0xf2c94c, { castShadow: false }); // iconic golden sandals accent!
+    addBox(fig, 0.72, 2.3, 0.72, 0, 0.4, 0, 0x1f2124, { castShadow: false });
+    addBox(fig, 0.62, 0.62, 0.62, 0, 1.9, 0, 0x1f2124, { castShadow: false });
+    addBox(fig, 5.6, 0.16, 0.16, 0, 0.9, 0, 0x111214, { castShadow: false });
+    addBox(fig, 0.38, 0.22, 0.7, 0.1, -0.95, 0.2, 0xf2c94c, { castShadow: false });
     this.root.add(fig);
   }
 
