@@ -2,5 +2,6 @@ node_modules/
 www/
 ios/App/build/
 ios/DerivedData/
+ios/DerivedDataDevice/
 *.ipa
 .DS_Store
