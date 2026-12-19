@@ -12,6 +12,11 @@ Arcade'owa gra pościgowa 3D w stylu **Smashy Road: Wanted**, osadzona w rozpozn
 - **Wieżowce Woli** (styl Varso Tower i InterContinental) oraz kamienice na **Nowym Świecie / Marszałkowskiej / MDM** z polskimi szyldami
 - **Wisła** z **Bulwarami Wiślanymi** i **Mostem Poniatowskiego** (uważaj, żeby nie wpaść do wody!)
 - Żółto-czerwone **warszawskie tramwaje** na Marszałkowskiej i Al. Jerozolimskich oraz **autobusy ZTM**
+- **Zniszczalne budynki i gruzowiska** (Warszawa i Bydgoszcz): kolejne uderzenia i salwy stopniowo niszczą elewację (pęknięcia → przechył i dym → zawalenie i zasypanie części pobliskiej ulicy gruzem!):
+  - lekki samochód (`Maluch`, `Polonez`, `Taxi`, `Syrena`, `GT`) — lekkie uszkodzenia
+  - ciężki pojazd (`Dostawczak`, `Wóz AT / Dzik`, `SWAT`) — większe uszkodzenia
+  - taranowanie **Czołgiem** — duże uszkodzenia
+  - **salwa z działa czołgu** (`F` / `E` lub czołg wojskowy 5★) — największe zniszczenia
 
 ## Pojazdy i ulepszenia w garażu
 Zbieraj **złotówki (`zł`)** na ulicach (plus bonus za wynik po każdej rundzie!), żeby:

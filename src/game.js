@@ -102,6 +102,9 @@ export class SmashyWarszawaGame {
     this.skidMarks = [];
     this.shells = [];
     this.roadblockProps = [];
+    this.destructibles = [];
+    this.streetRubble = [];
+    this.rubbleHitCooldown = 0;
     this.heli = null;
 
     this.skidGeo = new THREE.PlaneGeometry(0.45, 1.35);
@@ -121,7 +124,10 @@ export class SmashyWarszawaGame {
     this.particleGeo = new THREE.BoxGeometry(1, 1, 1);
 
     this.initScene();
+    this.rubbleGroup = new THREE.Group();
+    this.scene.add(this.rubbleGroup);
     this.world = this.cityId === 'bydgoszcz' ? new BydgoszczWorld(this.scene) : new WarsawWorld(this.scene);
+    this.attachDestructibleBuildings();
     this.initTrams();
     this.initCivilianTraffic();
     this.initPlayer(this.selectedVehicleId);
@@ -373,8 +379,10 @@ export class SmashyWarszawaGame {
     this.persistSave();
 
     // Cleanly tear down old city world & trams and rebuild new city!
+    this.resetBuildings();
     if (this.world && this.world.dispose) this.world.dispose();
     this.world = cityId === 'bydgoszcz' ? new BydgoszczWorld(this.scene) : new WarsawWorld(this.scene);
+    this.attachDestructibleBuildings();
 
     for (const tr of this.trams) this.scene.remove(tr.mesh);
     this.trams = [];
@@ -757,6 +765,7 @@ export class SmashyWarszawaGame {
 
     this.world.resetProps();
     this.world.resetZoneGates();
+    this.resetBuildings();
     this.roadblockProps = [];
     this.initPlayer(this.selectedVehicleId);
     this.initCivilianTraffic();
@@ -1247,6 +1256,7 @@ export class SmashyWarszawaGame {
 
     if (this.state !== 'paused' && this.state !== 'map') {
       this.world.update(dt, this.time);
+      this.updateBuildings(dt);
       this.updateTrams(dt);
       this.updateCivilianTraffic(dt);
       this.updateParticles(dt);
@@ -1422,6 +1432,7 @@ export class SmashyWarszawaGame {
       if (x > c.minX - pad && x < c.maxX + pad && z > c.minZ - pad && z < c.maxZ + pad) return true;
     }
     for (const c of this.world.circleColliders) {
+      if (c.active === false) continue;
       if (Math.hypot(x - c.x, z - c.z) < c.r + pad) return true;
     }
     return false;
@@ -1583,6 +1594,26 @@ export class SmashyWarszawaGame {
       }
     }
 
+    // Check street rubble slowdown & crunch from collapsed buildings
+    if (this.rubbleHitCooldown > 0) this.rubbleHitCooldown -= dt;
+    if (!p.isPlane && this.streetRubble.length > 0) {
+      for (const rb of this.streetRubble) {
+        if (Math.hypot(p.x - rb.x, p.z - rb.z) < p.r + rb.r) {
+          const drag = p.isTank ? 0.985 : p.spec.mass >= 1.8 ? 0.955 : 0.915;
+          p.vx *= Math.pow(drag, dt * 60);
+          p.vz *= Math.pow(drag, dt * 60);
+          const spd = Math.hypot(p.vx, p.vz);
+          if (spd > 6 && this.rubbleHitCooldown <= 0) {
+            this.rubbleHitCooldown = 0.28;
+            this.spawnParticles(p.x, 0.5, p.z, 0x9b948a, 3, 7, 0.25, 0.35);
+            this.shakeAmount = Math.max(this.shakeAmount, Math.min(0.45, spd / 55));
+            this.sound.playImpact(0.22);
+          }
+          break;
+        }
+      }
+    }
+
     // Check river drowning (Wisła in Warszawa, Brda outside bridges & Wyspa Młyńska in Bydgoszcz!)
     if (this.isPointInRiver(p.x, p.z)) {
       this.triggerGameOver('ZATOPIONY!');
@@ -1656,6 +1687,10 @@ export class SmashyWarszawaGame {
         const vn = ent.vx * nx + ent.vz * nz;
         if (vn < 0) {
           hitStrength = Math.max(hitStrength, -vn);
+          if (box._dest && !box._dest.collapsed && !box._dest.collapsing) {
+            const dmg = this.computeBuildingCollisionDamage(ent, -vn);
+            if (dmg > 0) this.damageBuilding(box._dest, dmg, closestX, closestZ, false);
+          }
           // Smooth slide + slight bounce so players never stick!
           ent.vx -= 1.28 * vn * nx;
           ent.vz -= 1.28 * vn * nz;
@@ -1667,6 +1702,7 @@ export class SmashyWarszawaGame {
 
     // Circle colliders (roundabouts, Rotunda, Patelnia, Fountain)
     for (const cc of this.world.circleColliders) {
+      if (cc.active === false) continue;
       const dx = ent.x - cc.x;
       const dz = ent.z - cc.z;
       const dist = Math.hypot(dx, dz);
@@ -1679,6 +1715,10 @@ export class SmashyWarszawaGame {
         const vn = ent.vx * nx + ent.vz * nz;
         if (vn < 0) {
           hitStrength = Math.max(hitStrength, -vn);
+          if (cc._dest && !cc._dest.collapsed && !cc._dest.collapsing) {
+            const dmg = this.computeBuildingCollisionDamage(ent, -vn);
+            if (dmg > 0) this.damageBuilding(cc._dest, dmg, cc.x + nx * cc.r, cc.z + nz * cc.r, false);
+          }
           ent.vx -= 1.25 * vn * nx;
           ent.vz -= 1.25 * vn * nz;
         }
@@ -1959,6 +1999,21 @@ export class SmashyWarszawaGame {
         this.spawnParticles(s.tx, 1.5, s.tz, 0xffe066, 12, 16, 0.65, 0.55);
         this.addScorchMark(s.tx, s.tz);
 
+        // Tank cannon salvo deals heaviest structural damage to nearby buildings! (both player & enemy tanks)
+        for (const dest of this.destructibles) {
+          if (dest.collapsed || dest.collapsing) continue;
+          const distEdge = dest.isCircle
+            ? Math.hypot(s.tx - dest.cx, s.tz - dest.cz) - dest.radius
+            : Math.hypot(
+                Math.max(0, Math.abs(s.tx - dest.cx) - dest.w / 2),
+                Math.max(0, Math.abs(s.tz - dest.cz) - dest.d / 2)
+              );
+          if (distEdge <= 13.5) {
+            const falloff = distEdge <= 5 ? 1 : Math.max(0.55, 1 - (distEdge - 5) / 16);
+            this.damageBuilding(dest, 95 * falloff, s.tx, s.tz, true);
+          }
+        }
+
         if (s.friendly) {
           // Friendly Rudy 102 cannon blast wrecks police cars & smashes props!
           for (const e of this.enemies) {
@@ -2236,6 +2291,7 @@ export class SmashyWarszawaGame {
     };
 
     for (const box of this.world.colliders) {
+      if (box.active === false) continue;
       const h = heights[box.kind];
       if (!h) continue; // skip perimeter, bridge rails, etc.
 
@@ -2271,6 +2327,7 @@ export class SmashyWarszawaGame {
 
     // Check Rotunda PKO cylinder occlusion
     for (const cc of this.world.circleColliders) {
+      if (cc.active === false) continue;
       if (cc.kind !== 'rotunda') continue;
       const segLenSq = dx * dx + dz * dz;
       if (segLenSq < 1e-5) continue;
@@ -2618,6 +2675,27 @@ export class SmashyWarszawaGame {
       }
     }
 
+    // Collapsed buildings & spilled street rubble markers
+    for (const dest of this.destructibles) {
+      if (!dest.collapsed && !dest.collapsing) continue;
+      ctx.fillStyle = '#57524c';
+      ctx.strokeStyle = '#ff9800';
+      ctx.lineWidth = detailed ? 1.8 : 1;
+      if (dest.isCircle) {
+        ctx.beginPath();
+        ctx.arc(toX(dest.cx), toY(dest.cz), Math.max(3, (dest.radius / (maxX - minX)) * w), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        const rx = toX(dest.cx - dest.w / 2);
+        const ry = toY(dest.cz - dest.d / 2);
+        const rw = Math.max(4, toX(dest.cx + dest.w / 2) - rx);
+        const rh = Math.max(4, toY(dest.cz + dest.d / 2) - ry);
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.strokeRect(rx, ry, rw, rh);
+      }
+    }
+
     // Pickups (repair green dots, turbo orange dots)
     for (const pk of this.pickups) {
       if (!pk.active || pk.kind === 'coin') continue;
@@ -2665,6 +2743,617 @@ export class SmashyWarszawaGame {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+  }
+
+  // ==================== DESTRUCTIBLE BUILDINGS & STREET RUBBLE ====================
+
+  attachDestructibleBuildings() {
+    this.clearRubbleMeshes();
+    this.destructibles = [];
+    this.streetRubble = [];
+
+    const hpTable = {
+      building: 110,
+      biedronka: 105,
+      rotunda: 150,
+      mdm: 155,
+      dworzec: 155,
+      zlote_tarasy: 165,
+      novotel: 205,
+      skyscraper: 205,
+      pkin: 280,
+    };
+
+    const wGroup = this.world.root || this.world.scene;
+    if (!wGroup) return;
+
+    const excludeSet = new Set();
+    if (this.world.zoneGates) {
+      for (const zg of this.world.zoneGates) {
+        if (zg.group) excludeSet.add(zg.group);
+      }
+    }
+    if (this.world.props) {
+      for (const pr of this.world.props) {
+        if (pr.mesh) excludeSet.add(pr.mesh);
+      }
+    }
+
+    // Precompute bounding boxes of candidate top-level building objects
+    wGroup.updateMatrixWorld(true);
+    const candidates = [];
+    const tmpBox = new THREE.Box3();
+    const tmpSize = new THREE.Vector3();
+    const tmpCenter = new THREE.Vector3();
+
+    for (const child of wGroup.children) {
+      if (excludeSet.has(child)) continue;
+      if (child === this.rubbleGroup) continue;
+      if (!child.visible) continue;
+      tmpBox.setFromObject(child);
+      if (tmpBox.isEmpty()) continue;
+      tmpBox.getSize(tmpSize);
+      tmpBox.getCenter(tmpCenter);
+      // Skip flat ground/roads/plazas/water and giant perimeter/forest containers
+      if (tmpSize.y < 3.2) continue;
+      if (tmpSize.x > 120 || tmpSize.z > 120) continue;
+      if (child.isMesh && (tmpSize.x > 55 || tmpSize.z > 55)) continue;
+      candidates.push({
+        obj: child,
+        isGroup: child.isGroup || child.children.length > 0,
+        cx: tmpCenter.x,
+        cz: tmpCenter.z,
+        h: tmpSize.y,
+        claimed: false,
+      });
+    }
+
+    const bindEntries = [];
+    for (const box of this.world.colliders) {
+      const maxHp = hpTable[box.kind];
+      if (!maxHp) continue;
+      box.active = true;
+      box.collapsed = false;
+      bindEntries.push({
+        collider: box,
+        isCircle: false,
+        cx: (box.minX + box.maxX) / 2,
+        cz: (box.minZ + box.maxZ) / 2,
+        w: box.maxX - box.minX,
+        d: box.maxZ - box.minZ,
+        radius: 0,
+        maxHp,
+      });
+    }
+    for (const cc of this.world.circleColliders) {
+      const maxHp = hpTable[cc.kind];
+      if (!maxHp) continue;
+      cc.active = true;
+      cc.collapsed = false;
+      bindEntries.push({
+        collider: cc,
+        isCircle: true,
+        cx: cc.x,
+        cz: cc.z,
+        w: cc.r * 2,
+        d: cc.r * 2,
+        radius: cc.r,
+        maxHp,
+      });
+    }
+
+    for (const entry of bindEntries) {
+      const matched = [];
+      let maxH = 8;
+      // First pass: groups whose center is inside the footprint (+3.5 pad)
+      for (const cand of candidates) {
+        if (cand.claimed) continue;
+        const inside = entry.isCircle
+          ? Math.hypot(cand.cx - entry.cx, cand.cz - entry.cz) <= entry.radius + 3.5
+          : cand.cx >= entry.collider.minX - 3.5 &&
+            cand.cx <= entry.collider.maxX + 3.5 &&
+            cand.cz >= entry.collider.minZ - 3.5 &&
+            cand.cz <= entry.collider.maxZ + 3.5;
+        if (inside && cand.isGroup) {
+          cand.claimed = true;
+          matched.push(cand.obj);
+          if (cand.h > maxH) maxH = cand.h;
+        }
+      }
+      // Second pass: if no group matched (e.g., Katedra/Ratusz/Młyny built straight on root), grab loose meshes inside bounds
+      if (matched.length === 0) {
+        for (const cand of candidates) {
+          if (cand.claimed) continue;
+          const inside = entry.isCircle
+            ? Math.hypot(cand.cx - entry.cx, cand.cz - entry.cz) <= entry.radius + 2.0
+            : cand.cx >= entry.collider.minX - 2.0 &&
+              cand.cx <= entry.collider.maxX + 2.0 &&
+              cand.cz >= entry.collider.minZ - 2.0 &&
+              cand.cz <= entry.collider.maxZ + 2.0;
+          if (inside) {
+            cand.claimed = true;
+            matched.push(cand.obj);
+            if (cand.h > maxH) maxH = cand.h;
+          }
+        }
+      }
+
+      if (matched.length === 0) continue;
+
+      const origStates = matched.map((obj) => ({
+        obj,
+        x: obj.position.x,
+        y: obj.position.y,
+        z: obj.position.z,
+        rx: obj.rotation.x,
+        ry: obj.rotation.y,
+        rz: obj.rotation.z,
+        visible: obj.visible,
+      }));
+
+      const dest = {
+        collider: entry.collider,
+        isCircle: entry.isCircle,
+        cx: entry.cx,
+        cz: entry.cz,
+        w: entry.w,
+        d: entry.d,
+        radius: entry.radius,
+        height: maxH,
+        origStates,
+        hp: entry.maxHp,
+        maxHp: entry.maxHp,
+        stage: 0,
+        collapsing: false,
+        collapsed: false,
+        collapseAnim: 0,
+        hitCooldown: 0,
+        shakeTimer: 0,
+        smokeTimer: 0,
+        tiltDirX: 1,
+        tiltDirZ: 0,
+        crackGroup: null,
+      };
+      entry.collider._dest = dest;
+      this.destructibles.push(dest);
+    }
+  }
+
+  clearRubbleMeshes() {
+    if (!this.rubbleGroup) return;
+    while (this.rubbleGroup.children.length > 0) {
+      const ch = this.rubbleGroup.children.pop();
+      this.rubbleGroup.remove(ch);
+    }
+  }
+
+  resetBuildings() {
+    this.clearRubbleMeshes();
+    this.streetRubble = [];
+    this.rubbleHitCooldown = 0;
+
+    for (const dest of this.destructibles) {
+      dest.hp = dest.maxHp;
+      dest.stage = 0;
+      dest.collapsing = false;
+      dest.collapsed = false;
+      dest.collapseAnim = 0;
+      dest.hitCooldown = 0;
+      dest.shakeTimer = 0;
+      dest.smokeTimer = 0;
+      dest.collider.active = true;
+      dest.collider.collapsed = false;
+      if (dest.crackGroup) {
+        this.rubbleGroup.remove(dest.crackGroup);
+        dest.crackGroup = null;
+      }
+      for (const s of dest.origStates) {
+        s.obj.position.set(s.x, s.y, s.z);
+        s.obj.rotation.set(s.rx, s.ry, s.rz);
+        s.obj.visible = s.visible;
+      }
+    }
+  }
+
+  computeBuildingCollisionDamage(ent, impactSpeed) {
+    const isTank = !!(ent.isTank || ent.type === 'tank');
+    const mass = ent.spec?.mass ?? ent.mass ?? 1;
+    if (isTank) {
+      if (impactSpeed < 3.5) return 0;
+      return Math.min(80, 56 + Math.max(0, impactSpeed - 6) * 0.9);
+    }
+    if (mass >= 1.8) {
+      if (impactSpeed < 6.5) return 0;
+      return Math.min(44, 26 + Math.max(0, impactSpeed - 8) * 0.52);
+    }
+    if (impactSpeed < 8.5) return 0;
+    return Math.min(20, 10 + Math.max(0, impactSpeed - 9) * 0.28);
+  }
+
+  damageBuilding(dest, amount, hitX, hitZ, bypassCooldown = false) {
+    if (!dest || dest.collapsed || dest.collapsing || amount <= 0) return;
+    if (!bypassCooldown && dest.hitCooldown > 0) return;
+    dest.hitCooldown = bypassCooldown ? 0.05 : 0.24;
+
+    dest.hp -= amount;
+    dest.shakeTimer = Math.max(dest.shakeTimer, bypassCooldown ? 0.36 : 0.2);
+
+    // Push lean direction away from impact
+    const lx = dest.cx - hitX;
+    const lz = dest.cz - hitZ;
+    const lLen = Math.hypot(lx, lz) || 1;
+    dest.tiltDirX = lx / lLen;
+    dest.tiltDirZ = lz / lLen;
+
+    // Debris particles scaled to hit strength
+    const count = amount >= 75 ? 18 : amount >= 45 ? 12 : amount >= 22 ? 8 : 5;
+    const speed = amount >= 75 ? 18 : amount >= 45 ? 14 : 10;
+    this.spawnParticles(hitX, 3.0 + Math.random() * 2.5, hitZ, 0xcbc2b3, count, speed, 0.45, 0.65);
+    this.spawnParticles(hitX, 2.2, hitZ, 0x9c4c3a, Math.ceil(count * 0.45), speed * 0.85, 0.38, 0.55);
+    this.spawnSmoke(hitX, 2.4, hitZ, 0xd8d2c7, amount >= 45 ? 1.5 : 0.9, 0.75);
+
+    if (amount >= 45) {
+      this.shakeAmount = Math.max(this.shakeAmount, 0.9);
+      haptic('heavy');
+    } else if (amount >= 20) {
+      this.shakeAmount = Math.max(this.shakeAmount, 0.45);
+      haptic('medium');
+    }
+
+    const hpRatio = dest.hp / dest.maxHp;
+    if (dest.hp <= 0) {
+      this.collapseBuilding(dest);
+      return;
+    }
+
+    if (dest.stage < 1 && hpRatio < 0.75) {
+      dest.stage = 1;
+      this.spawnCrackDecals(dest, 1);
+      this.spawnSmoke(dest.cx, 4.0, dest.cz, 0xbab4aa, 1.8, 1.0);
+    }
+    if (dest.stage < 2 && hpRatio < 0.4) {
+      dest.stage = 2;
+      this.spawnCrackDecals(dest, 2);
+      this.spawnParticles(dest.cx, Math.min(10, dest.height * 0.5), dest.cz, 0x8e867c, 12, 12, 0.5, 0.8);
+      this.showBanner('⚠️ BUDYNEK PĘKA!', '#ff9800');
+    }
+  }
+
+  spawnCrackDecals(dest, stage) {
+    if (!dest.crackGroup) {
+      dest.crackGroup = new THREE.Group();
+      this.rubbleGroup.add(dest.crackGroup);
+    }
+    const darkMat = stdMat(0x23201e, { roughness: 1 });
+    const brickMat = stdMat(0x8e4b39, { roughness: 0.95 });
+    const num = stage === 1 ? 5 : 8;
+    const hw = dest.isCircle ? dest.radius : dest.w / 2;
+    const hd = dest.isCircle ? dest.radius : dest.d / 2;
+
+    for (let i = 0; i < num; i++) {
+      const side = i % 4;
+      let px = dest.cx;
+      let pz = dest.cz;
+      let sx = 1.6;
+      let sz = 0.25;
+      if (side === 0) { px = dest.cx + (Math.random() - 0.5) * hw * 1.4; pz = dest.cz + hd + 0.16; }
+      else if (side === 1) { px = dest.cx + (Math.random() - 0.5) * hw * 1.4; pz = dest.cz - hd - 0.16; }
+      else if (side === 2) { px = dest.cx + hw + 0.16; pz = dest.cz + (Math.random() - 0.5) * hd * 1.4; sx = 0.25; sz = 1.6; }
+      else { px = dest.cx - hw - 0.16; pz = dest.cz + (Math.random() - 0.5) * hd * 1.4; sx = 0.25; sz = 1.6; }
+
+      const h = 1.6 + Math.random() * (stage === 2 ? 3.8 : 2.2);
+      const y = 1.2 + Math.random() * Math.min(8, Math.max(3, dest.height * 0.55));
+      const m = new THREE.Mesh(this.particleGeo, Math.random() > 0.35 ? darkMat : brickMat);
+      m.position.set(px, y, pz);
+      m.scale.set(sx * (0.7 + Math.random() * 0.9), h, sz * (0.7 + Math.random() * 0.9));
+      m.rotation.z = (Math.random() - 0.5) * 0.55;
+      dest.crackGroup.add(m);
+    }
+  }
+
+  collapseBuilding(dest) {
+    dest.collapsing = true;
+    dest.stage = 3;
+    dest.collapseAnim = 0;
+    dest.collider.active = false;
+    dest.collider.collapsed = true;
+
+    if (dest.crackGroup) {
+      this.rubbleGroup.remove(dest.crackGroup);
+      dest.crackGroup = null;
+    }
+
+    // Massive collapse feedback
+    this.sound.playExplosion();
+    haptic('heavy');
+    this.shakeAmount = Math.max(this.shakeAmount, 1.65);
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
+
+    this.spawnParticles(dest.cx, 5.0, dest.cz, 0x9b9286, 26, 20, 0.85, 1.0);
+    this.spawnParticles(dest.cx, 4.0, dest.cz, 0xa8553d, 16, 17, 0.72, 0.85);
+    this.spawnParticles(dest.cx, 2.2, dest.cz, 0xff7b1a, 10, 14, 0.6, 0.6);
+    for (let i = 0; i < 8; i++) {
+      this.spawnSmoke(
+        dest.cx + (Math.random() - 0.5) * dest.w * 0.8,
+        2.5 + Math.random() * 4.5,
+        dest.cz + (Math.random() - 0.5) * dest.d * 0.8,
+        i % 2 === 0 ? 0xd2cbc0 : 0x6f6a64,
+        2.2 + Math.random() * 1.4,
+        1.45
+      );
+    }
+
+    // Spawn rubble mound on footprint + spill debris onto part of the adjacent street!
+    this.spawnRubblePile(dest);
+
+    // Rewards & wanted heat
+    this.addScore(350, true);
+    this.runCoins += 12;
+    this.wantedHeat += 10;
+    this.showBanner('🏚 BUDYNEK ZAWALONY! +350', '#ff7b1a');
+  }
+
+  getRubbleDustTexture() {
+    if (this.rubbleDustTex) return this.rubbleDustTex;
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const g = ctx.createRadialGradient(size / 2, size / 2, size * 0.08, size / 2, size / 2, size * 0.5);
+    g.addColorStop(0, 'rgba(130, 122, 112, 0.92)');
+    g.addColorStop(0.55, 'rgba(122, 115, 106, 0.68)');
+    g.addColorStop(0.85, 'rgba(116, 110, 102, 0.25)');
+    g.addColorStop(1, 'rgba(116, 110, 102, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    // Gravel & brick speckles
+    for (let i = 0; i < 240; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const rad = Math.sqrt(Math.random()) * size * 0.44;
+      const x = size / 2 + Math.cos(a) * rad;
+      const y = size / 2 + Math.sin(a) * rad;
+      const s = 1 + Math.random() * 2.6;
+      const colors = ['rgba(165,156,144,0.85)', 'rgba(155,78,58,0.75)', 'rgba(72,68,64,0.8)'];
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.fillRect(x, y, s, s);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    this.rubbleDustTex = tex;
+    return tex;
+  }
+
+  spawnRubblePile(dest) {
+    const pile = new THREE.Group();
+    const concreteMat = stdMat(0x9a958d, { roughness: 0.98 });
+    const darkMat = stdMat(0x5d5954, { roughness: 1.0 });
+    const brickMat = stdMat(0x9e4e3a, { roughness: 0.95 });
+    const rebarMat = stdMat(0x3a3d42, { roughness: 0.7, metalness: 0.4 });
+    const mats = [concreteMat, darkMat, brickMat];
+    const dustTex = this.getRubbleDustTexture();
+
+    // Soft feathered gravel/dust base covering footprint (blends naturally into sidewalk)
+    const baseDust = new THREE.Mesh(
+      new THREE.PlaneGeometry(dest.w * 1.28, dest.d * 1.28),
+      new THREE.MeshBasicMaterial({
+        map: dustTex,
+        transparent: true,
+        depthWrite: false,
+      })
+    );
+    baseDust.rotation.x = -Math.PI / 2;
+    baseDust.position.set(dest.cx, 0.232, dest.cz);
+    pile.add(baseDust);
+
+    // Core jagged rubble mound in building footprint
+    const count = Math.min(38, Math.max(18, Math.round((dest.w * dest.d) / 24)));
+    for (let i = 0; i < count; i++) {
+      const rx = (Math.random() - 0.5) * dest.w * 0.98;
+      const rz = (Math.random() - 0.5) * dest.d * 0.98;
+      const centerFactor = 1 - Math.min(1, Math.hypot(rx / (dest.w * 0.58), rz / (dest.d * 0.58)));
+      const sx = 1.4 + Math.random() * 3.6;
+      const sz = 1.4 + Math.random() * 3.6;
+      const sy = 0.65 + centerFactor * 2.8 + Math.random() * 1.15;
+      const block = new THREE.Mesh(this.particleGeo, mats[i % mats.length]);
+      block.position.set(dest.cx + rx, sy * 0.44, dest.cz + rz);
+      block.scale.set(sx, sy, sz);
+      block.rotation.set(
+        (Math.random() - 0.5) * 0.75,
+        Math.random() * Math.PI,
+        (Math.random() - 0.5) * 0.75
+      );
+      block.castShadow = true;
+      block.receiveShadow = true;
+      pile.add(block);
+    }
+
+    // Broken dark beams sticking out of ruins
+    for (let i = 0; i < 4; i++) {
+      const beam = new THREE.Mesh(this.particleGeo, rebarMat);
+      beam.position.set(
+        dest.cx + (Math.random() - 0.5) * dest.w * 0.55,
+        1.8 + Math.random() * 1.4,
+        dest.cz + (Math.random() - 0.5) * dest.d * 0.55
+      );
+      beam.scale.set(0.35, 3.8 + Math.random() * 2.5, 0.35);
+      beam.rotation.set((Math.random() - 0.5) * 1.1, Math.random() * Math.PI, (Math.random() - 0.5) * 1.1);
+      pile.add(beam);
+    }
+
+    // Spill rubble onto adjacent street edge(s) — leaves driving path passable!
+    const spillTargets = [];
+    let bestNS = null;
+    let bestNSDist = 999;
+    for (const r of this.city.roadsNS) {
+      if (dest.cz < r.minZ - 6 || dest.cz > r.maxZ + 6) continue;
+      const dEdge = Math.abs(r.x - dest.cx) - dest.w / 2;
+      if (dEdge > -2 && dEdge < bestNSDist) { bestNSDist = dEdge; bestNS = r; }
+    }
+    if (bestNS && bestNSDist < 28) {
+      const dirX = bestNS.x >= dest.cx ? 1 : -1;
+      spillTargets.push({
+        x: bestNS.x - dirX * 5.2,
+        z: dest.cz,
+        bridgeX: (dest.cx + dirX * (dest.w / 2) + (bestNS.x - dirX * 5.2)) / 2,
+        bridgeZ: dest.cz,
+        spanX: 8.5,
+        spanZ: Math.min(20, dest.d * 0.9),
+      });
+    }
+
+    let bestEW = null;
+    let bestEWDist = 999;
+    for (const r of this.city.roadsEW) {
+      if (dest.cx < r.minX - 6 || dest.cx > r.maxX + 6) continue;
+      const dEdge = Math.abs(r.z - dest.cz) - dest.d / 2;
+      if (dEdge > -2 && dEdge < bestEWDist) { bestEWDist = dEdge; bestEW = r; }
+    }
+    if (bestEW && bestEWDist < 28) {
+      const dirZ = bestEW.z >= dest.cz ? 1 : -1;
+      spillTargets.push({
+        x: dest.cx,
+        z: bestEW.z - dirZ * 5.2,
+        bridgeX: dest.cx,
+        bridgeZ: (dest.cz + dirZ * (dest.d / 2) + (bestEW.z - dirZ * 5.2)) / 2,
+        spanX: Math.min(20, dest.w * 0.9),
+        spanZ: 8.5,
+      });
+    }
+
+    // Fallback spill toward player-facing side if far from named avenues
+    if (spillTargets.length === 0) {
+      spillTargets.push({
+        x: dest.cx,
+        z: dest.cz + dest.d / 2 + 5.5,
+        bridgeX: dest.cx,
+        bridgeZ: dest.cz + dest.d / 2 + 2.5,
+        spanX: Math.min(16, dest.w * 0.75),
+        spanZ: 6.5,
+      });
+    }
+
+    for (const st of spillTargets) {
+      // Feathered dust fan connecting the collapsed facade onto the road lane
+      const dustPatch = new THREE.Mesh(
+        new THREE.PlaneGeometry(st.spanX * 2.1, st.spanZ * 1.45),
+        new THREE.MeshBasicMaterial({
+          map: dustTex,
+          transparent: true,
+          depthWrite: false,
+        })
+      );
+      dustPatch.rotation.x = -Math.PI / 2;
+      dustPatch.position.set(st.bridgeX, 0.236, st.bridgeZ);
+      pile.add(dustPatch);
+
+      // Register soft slowing zone for street rubble
+      this.streetRubble.push({ x: st.x, z: st.z, r: Math.min(8.5, Math.max(st.spanX, st.spanZ) * 0.45) });
+
+      // Scattered chunks of concrete & brick spilling from curb across half the street lane
+      const nChunks = 20;
+      for (let i = 0; i < nChunks; i++) {
+        const useBridge = i < 7;
+        const baseX = useBridge ? st.bridgeX : st.x;
+        const baseZ = useBridge ? st.bridgeZ : st.z;
+        const cx = baseX + (Math.random() - 0.5) * st.spanX * (useBridge ? 0.9 : 1.05);
+        const cz = baseZ + (Math.random() - 0.5) * st.spanZ * (useBridge ? 0.9 : 1.05);
+        const chunk = new THREE.Mesh(this.particleGeo, mats[i % mats.length]);
+        const s = 0.5 + Math.random() * 1.25;
+        chunk.position.set(cx, 0.24 + s * 0.28, cz);
+        chunk.scale.set(s * (0.8 + Math.random() * 0.95), s * 0.55, s * (0.8 + Math.random() * 0.85));
+        chunk.rotation.set(Math.random() * 0.65, Math.random() * Math.PI, Math.random() * 0.65);
+        chunk.castShadow = true;
+        chunk.receiveShadow = true;
+        pile.add(chunk);
+      }
+    }
+
+    this.rubbleGroup.add(pile);
+  }
+
+  updateBuildings(dt) {
+    for (const dest of this.destructibles) {
+      if (dest.hitCooldown > 0) dest.hitCooldown -= dt;
+
+      if (dest.collapsed) continue;
+
+      if (dest.collapsing) {
+        dest.collapseAnim = Math.min(1, dest.collapseAnim + dt * 0.95);
+        const t = dest.collapseAnim;
+        const ease = t * t;
+        const sink = ease * Math.min(34, dest.height + 6);
+        const tilt = ease * 0.26;
+        const jx = (1 - t) * (Math.random() - 0.5) * 0.85;
+        const jz = (1 - t) * (Math.random() - 0.5) * 0.85;
+
+        for (const s of dest.origStates) {
+          s.obj.position.set(s.x + jx, s.y - sink, s.z + jz);
+          s.obj.rotation.set(
+            s.rx + dest.tiltDirZ * tilt,
+            s.ry,
+            s.rz - dest.tiltDirX * tilt
+          );
+        }
+
+        if (Math.random() < 0.65) {
+          this.spawnSmoke(
+            dest.cx + (Math.random() - 0.5) * dest.w * 0.85,
+            1.6 + Math.random() * 2.5,
+            dest.cz + (Math.random() - 0.5) * dest.d * 0.85,
+            0xc8c0b4,
+            1.8 + Math.random() * 1.4,
+            0.95
+          );
+        }
+
+        if (t >= 1) {
+          dest.collapsing = false;
+          dest.collapsed = true;
+          for (const s of dest.origStates) {
+            s.obj.visible = false;
+          }
+        }
+        continue;
+      }
+
+      // Continuous smoke & falling brick chips for badly damaged buildings
+      if (dest.stage === 2) {
+        dest.smokeTimer -= dt;
+        if (dest.smokeTimer <= 0) {
+          dest.smokeTimer = 0.24;
+          this.spawnSmoke(
+            dest.cx + (Math.random() - 0.5) * dest.w * 0.6,
+            Math.min(12, dest.height * 0.6),
+            dest.cz + (Math.random() - 0.5) * dest.d * 0.6,
+            Math.random() > 0.35 ? 0x4b4744 : 0x7c766e,
+            1.3,
+            1.0
+          );
+        }
+      }
+
+      // Progressive tilt + sink + hit wobble
+      let jx = 0;
+      let jz = 0;
+      if (dest.shakeTimer > 0) {
+        dest.shakeTimer -= dt;
+        const amp = Math.min(0.45, dest.shakeTimer * 1.8);
+        jx = (Math.random() - 0.5) * amp;
+        jz = (Math.random() - 0.5) * amp;
+      }
+
+      const stageSink = dest.stage === 2 ? 0.95 : dest.stage === 1 ? 0.25 : 0;
+      const stageTilt = dest.stage === 2 ? 0.055 : dest.stage === 1 ? 0.022 : 0;
+
+      for (const s of dest.origStates) {
+        s.obj.position.set(s.x + jx, s.y - stageSink, s.z + jz);
+        s.obj.rotation.set(
+          s.rx + dest.tiltDirZ * stageTilt,
+          s.ry,
+          s.rz - dest.tiltDirX * stageTilt
+        );
+      }
+    }
   }
 }
 
