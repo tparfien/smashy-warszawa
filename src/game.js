@@ -50,9 +50,9 @@ export class SmashyWarszawaGame {
     this.sound = new SoundEngine();
 
     // Detect touch-capable mobile/tablet reliably (avoid false positives on desktop trackpads!)
-    const isTouch = window.matchMedia('(pointer: coarse)').matches ||
+    this.isTouchDevice = window.matchMedia('(pointer: coarse)').matches ||
       (window.innerWidth <= 820 && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
-    if (isTouch) document.body.classList.add('is-touch');
+    if (this.isTouchDevice) document.body.classList.add('is-touch');
 
     // Persistence
     this.save = this.loadSave();
@@ -60,11 +60,16 @@ export class SmashyWarszawaGame {
     this.cityId = this.save.cityId === 'bydgoszcz' ? 'bydgoszcz' : 'warszawa';
     this.city = CITY_CONFIGS[this.cityId];
 
+    // Touch mode: 'simple' (original Smashy Road: auto-gas + full L/R halves!) | 'pedals'
+    this.touchMode = this.save.touchMode === 'pedals' ? 'pedals' : 'simple';
+    this.applyTouchMode();
+
     // Game state: 'menu' | 'playing' | 'paused' | 'map' | 'gameover'
     this.state = 'menu';
-    this.autoGas = false;
+    this.autoGas = this.isTouchDevice && this.touchMode === 'simple';
     this.keys = new Set();
     this.touchInput = { left: false, right: false, gas: false, brake: false, drift: false };
+    this.simplePointers = new Map(); // pointerId -> 'left' | 'right'
 
     // Runtime stats
     this.time = 0;
@@ -157,6 +162,7 @@ export class SmashyWarszawaGame {
           unlocked: Array.isArray(parsed.unlocked) ? parsed.unlocked : ['maluch', 'polonez', 'taxi', 'busik'],
           selectedVehicleId: parsed.selectedVehicleId || 'maluch',
           cityId: parsed.cityId === 'bydgoszcz' ? 'bydgoszcz' : 'warszawa',
+          touchMode: parsed.touchMode === 'pedals' ? 'pedals' : 'simple',
           upgrades: parsed.upgrades && typeof parsed.upgrades === 'object' ? parsed.upgrades : {},
         };
       }
@@ -310,6 +316,35 @@ export class SmashyWarszawaGame {
     };
     this.player.mesh.position.set(this.player.x, startY, this.player.z);
     this.player.mesh.rotation.y = this.player.angle;
+  }
+
+  applyTouchMode() {
+    document.body.classList.toggle('touch-mode-simple', this.touchMode === 'simple');
+    document.body.classList.toggle('touch-mode-pedals', this.touchMode === 'pedals');
+    const modeBtn = document.getElementById('btn-touchmode');
+    if (modeBtn) {
+      modeBtn.textContent = this.touchMode === 'simple' ? 'PROSTE' : 'PEDAŁY';
+      modeBtn.classList.toggle('active', this.touchMode === 'simple');
+    }
+    const autoGasBtn = document.getElementById('btn-autogas');
+    if (autoGasBtn) {
+      autoGasBtn.textContent = this.autoGas ? 'AUTO-GAZ: WŁ' : 'AUTO-GAZ: WYŁ';
+      autoGasBtn.classList.toggle('active', this.autoGas);
+    }
+  }
+
+  toggleTouchMode() {
+    this.touchMode = this.touchMode === 'simple' ? 'pedals' : 'simple';
+    this.save.touchMode = this.touchMode;
+    this.persistSave();
+    this.autoGas = this.touchMode === 'simple';
+    this.simplePointers.clear();
+    this.touchInput.left = this.touchInput.right = this.touchInput.gas = this.touchInput.brake = this.touchInput.drift = false;
+    document.getElementById('steer-zone-left')?.classList.remove('pressed');
+    document.getElementById('steer-zone-right')?.classList.remove('pressed');
+    document.getElementById('both-brake-hint')?.classList.remove('braking');
+    this.applyTouchMode();
+    this.sound.playCoin();
   }
 
   applyCityBranding() {
@@ -821,6 +856,13 @@ export class SmashyWarszawaGame {
   }
 
   updateOverlays() {
+    if (this.state !== 'playing' && this.simplePointers && this.simplePointers.size > 0) {
+      this.simplePointers.clear();
+      this.touchInput.left = this.touchInput.right = this.touchInput.brake = this.touchInput.drift = false;
+      document.getElementById('steer-zone-left')?.classList.remove('pressed');
+      document.getElementById('steer-zone-right')?.classList.remove('pressed');
+      document.getElementById('both-brake-hint')?.classList.remove('braking');
+    }
     document.getElementById('menu-overlay').classList.toggle('hidden', this.state !== 'menu');
     document.getElementById('hud').classList.toggle('hidden', this.state === 'menu');
     document.getElementById('pause-overlay').classList.toggle('hidden', this.state !== 'paused');
@@ -971,12 +1013,87 @@ export class SmashyWarszawaGame {
       this.updateMuteBtn(this.sound.toggleMute());
     });
 
+    const touchModeBtn = document.getElementById('btn-touchmode');
+    if (touchModeBtn) {
+      touchModeBtn.addEventListener('click', () => {
+        this.sound.unlock();
+        this.toggleTouchMode();
+      });
+    }
+
     const autoGasBtn = document.getElementById('btn-autogas');
     autoGasBtn.addEventListener('click', () => {
       this.autoGas = !this.autoGas;
       autoGasBtn.textContent = this.autoGas ? 'AUTO-GAZ: WŁ' : 'AUTO-GAZ: WYŁ';
       autoGasBtn.classList.toggle('active', this.autoGas);
     });
+    this.applyTouchMode();
+
+    // ORIGINAL SMASHY-ROAD STYLE: full-screen Left/Right steering zones + both thumbs = brake!
+    const zoneL = document.getElementById('steer-zone-left');
+    const zoneR = document.getElementById('steer-zone-right');
+    const brakeHint = document.getElementById('both-brake-hint');
+    const syncSimpleZones = () => {
+      let hasL = false;
+      let hasR = false;
+      for (const side of this.simplePointers.values()) {
+        if (side === 'left') hasL = true;
+        else if (side === 'right') hasR = true;
+      }
+      const both = hasL && hasR;
+      this.touchInput.left = hasL && !both;
+      this.touchInput.right = hasR && !both;
+      this.touchInput.brake = both;
+      zoneL?.classList.toggle('pressed', hasL);
+      zoneR?.classList.toggle('pressed', hasR);
+      brakeHint?.classList.toggle('braking', both);
+    };
+    const bindZone = (el, side) => {
+      if (!el) return;
+      el.addEventListener('pointerdown', (ev) => {
+        if (this.state !== 'playing') return;
+        ev.preventDefault();
+        this.sound.unlock();
+        el.setPointerCapture?.(ev.pointerId);
+        this.simplePointers.set(ev.pointerId, side);
+        syncSimpleZones();
+      });
+      const release = (ev) => {
+        if (this.simplePointers.delete(ev.pointerId)) syncSimpleZones();
+      };
+      el.addEventListener('pointerup', release);
+      el.addEventListener('pointercancel', release);
+    };
+    bindZone(zoneL, 'left');
+    bindZone(zoneR, 'right');
+
+    const simpleDrift = document.getElementById('simple-drift');
+    if (simpleDrift) {
+      const setD = (v) => (ev) => {
+        ev.preventDefault();
+        this.sound.unlock();
+        if (v) simpleDrift.setPointerCapture?.(ev.pointerId);
+        this.touchInput.drift = v;
+        simpleDrift.classList.toggle('pressed', v);
+      };
+      simpleDrift.addEventListener('pointerdown', setD(true));
+      simpleDrift.addEventListener('pointerup', setD(false));
+      simpleDrift.addEventListener('pointercancel', setD(false));
+    }
+
+    const simpleTurbo = document.getElementById('simple-turbo');
+    if (simpleTurbo) {
+      simpleTurbo.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        this.sound.unlock();
+        simpleTurbo.classList.add('pressed');
+        if (this.player && this.player.isTank) this.firePlayerCannon();
+        else this.activateTurbo();
+      });
+      const clr = () => simpleTurbo.classList.remove('pressed');
+      simpleTurbo.addEventListener('pointerup', clr);
+      simpleTurbo.addEventListener('pointercancel', clr);
+    }
 
     // Expandable map click bindings (pauses game!)
     const minimapBtn = document.getElementById('minimap-btn');
@@ -1361,12 +1478,13 @@ export class SmashyWarszawaGame {
     // Clamp forward & reverse speed
     fwdVel = Math.max(-spec.maxSpeed * 0.45, Math.min(maxSpd, fwdVel));
 
-    // Steering responsiveness
+    // Steering responsiveness (slightly smoother in mobile simple mode so taps carve clean arcs!)
     const steerInput = (left ? 1 : 0) - (right ? 1 : 0);
     const speedFactor = Math.min(1, Math.abs(fwdVel) / 10);
     const revSign = fwdVel >= -0.5 ? 1 : -1;
     const turnBoost = driftKey ? 1.28 : 1;
-    p.angle += steerInput * spec.turnRate * turnBoost * speedFactor * revSign * dt;
+    const mobileEase = this.isTouchDevice && this.touchMode === 'simple' ? 0.82 : 1;
+    p.angle += steerInput * spec.turnRate * turnBoost * mobileEase * speedFactor * revSign * dt;
 
     // Lateral grip (drift when Space held or hard high-speed turn!)
     const isSliding = driftKey || Math.abs(latVel) > 10.5;
@@ -2167,11 +2285,13 @@ export class SmashyWarszawaGame {
     const lookAheadX = p.x + p.vx * 0.28;
     const lookAheadZ = p.z + p.vz * 0.28;
 
+    const isPortrait = window.innerHeight > window.innerWidth;
     const zoomOut = speedRatio * 12 + (this.wantedStars - 1) * 2.0;
     const planeLift = p.isPlane ? 16 : 0;
-    const normCamX = lookAheadX + 18 + zoomOut * 0.38;
-    const normCamY = this.state === 'gameover' ? 34 : 48 + planeLift + zoomOut * 0.58;
-    const normCamZ = lookAheadZ + 29 + (p.isPlane ? 10 : 0) + zoomOut * 0.62;
+    const portraitLift = isPortrait ? 10 : 0;
+    const normCamX = lookAheadX + (isPortrait ? 10 : 18) + zoomOut * 0.38;
+    const normCamY = this.state === 'gameover' ? 34 : 48 + planeLift + portraitLift + zoomOut * 0.58;
+    const normCamZ = lookAheadZ + (isPortrait ? 34 : 29) + (p.isPlane ? 10 : 0) + zoomOut * 0.62;
 
     if (this.state === 'gameover') {
       const a = this.time * 0.45;
@@ -2216,8 +2336,9 @@ export class SmashyWarszawaGame {
     this.camera.position.y += (desiredCamY - this.camera.position.y) * smooth;
     this.camera.position.z += (desiredCamZ - this.camera.position.z) * smooth;
 
-    // Gentle FOV widen when lifting into drone view
-    const desiredFov = 44 + d * 4;
+    // Gentle FOV widen when lifting into drone view OR holding iPhone vertically (portrait)!
+    const baseFov = window.innerHeight > window.innerWidth ? 54 : 44;
+    const desiredFov = baseFov + d * 4;
     if (Math.abs(this.camera.fov - desiredFov) > 0.05) {
       this.camera.fov += (desiredFov - this.camera.fov) * Math.min(1, dt * 5);
       this.camera.updateProjectionMatrix();
@@ -2252,10 +2373,15 @@ export class SmashyWarszawaGame {
     comboEl.textContent = `x${this.combo}`;
     comboEl.classList.toggle('active', this.combo > 1);
 
-    // Update mobile turbo/cannon button label dynamically
+    // Update mobile turbo/cannon button labels & ready glow dynamically
     const touchTurboEl = document.getElementById('touch-turbo');
-    if (touchTurboEl) {
-      touchTurboEl.textContent = this.player.isTank ? '💥 STRZAŁ' : '⚡ TURBO';
+    const simpleTurboEl = document.getElementById('simple-turbo');
+    const turboReady = this.player.isTank ? this.player.cannonCooldown <= 0 : this.player.turbo >= 25;
+    const turboText = this.player.isTank ? '💥 STRZAŁ' : '⚡ TURBO';
+    if (touchTurboEl) touchTurboEl.textContent = turboText;
+    if (simpleTurboEl) {
+      simpleTurboEl.textContent = turboText;
+      simpleTurboEl.classList.toggle('ready', turboReady);
     }
     const starEls = document.querySelectorAll('#hud-stars .star');
     starEls.forEach((el, idx) => {
