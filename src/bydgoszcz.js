@@ -37,6 +37,9 @@ export class BydgoszczWorld {
     this.buildSpichrzeAndWalker();
     this.buildOperaNova();
     this.buildBazylika();
+    this.buildPocztaGlowna();
+    this.buildHotelSavoy();
+    this.buildNordicHaven();
     this.buildStaryRynekAndKatedra();
     this.buildParkAndPotop();
     this.buildKamienice();
@@ -179,32 +182,67 @@ export class BydgoszczWorld {
       }
     }
 
-    // Iconic Wyspa Młyńska! Lush green island inside the Brda with Młyny Rothera!
+    // Iconic Wyspa Młyńska! Lush green island inside the Brda with Młyny Rothera & Biały Spichrz!
     const isl = r.island;
     const iw = isl.maxX - isl.minX;
     const id = isl.maxZ - isl.minZ;
     const icx = (isl.minX + isl.maxX) / 2;
     const icz = (isl.minZ + isl.maxZ) / 2;
 
-    addBox(this.root, iw + 1.5, 0.85, id + 1.5, icx, -0.4, icz, 0xcabca4, { castShadow: false });
+    addBox(this.root, iw + 1.8, 0.85, id + 1.8, icx, -0.4, icz, 0xb8aa94, { castShadow: false });
     addBox(this.root, iw, 0.3, id, icx, 0.08, icz, COLORS.grass, { castShadow: false });
+    // Wooden promenade deck facing the Brda & gravel park path
+    addBox(this.root, iw - 2, 0.34, 4.2, icx, 0.1, isl.maxZ - 2.6, 0x9e7144, { castShadow: false });
+    addBox(this.root, 3.8, 0.34, id - 3, icx + 12, 0.1, icz, COLORS.parkPath, { castShadow: false });
 
-    // Młyny Rothera (iconic red-brick twin grain mills!)
-    const millMat = stdMat(0xa84c36, { roughness: 0.85 });
-    addBox(this.root, 14, 9.5, 11, icx - 4, 4.75, icz - 2, millMat);
-    addBox(this.root, 14.6, 1.4, 11.6, icx - 4, 9.8, icz - 2, 0x454a52);
-    addBox(this.root, 12, 2.2, 8.5, icx - 4, 11.4, icz - 2, 0x454a52);
-    // White terrace apron & side wing
-    addBox(this.root, 9.5, 6.2, 9.5, icx + 8, 3.1, icz + 1, 0xdad0be);
-    addBox(this.root, 10, 0.8, 10, icx + 8, 6.4, icz + 1, 0x8d8272);
+    // Twin red-brick industrial Młyny Rothera with glazed white link atrium & stepped gables!
+    const millTex = (() => {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#a24632';
+      ctx.fillRect(0, 0, 128, 128);
+      for (let y = 0; y < 128; y += 16) {
+        ctx.fillStyle = 'rgba(60,20,10,0.22)';
+        ctx.fillRect(0, y, 128, 1);
+      }
+      for (let r = 0; r < 3; r++) {
+        for (let col = 0; col < 4; col++) {
+          ctx.fillStyle = '#e8dfd0';
+          ctx.fillRect(col * 32 + 7, r * 40 + 10, 18, 26);
+          ctx.fillStyle = r === 2 && col % 2 === 0 ? '#ffd88a' : '#263845';
+          ctx.fillRect(col * 32 + 9, r * 40 + 12, 14, 22);
+        }
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 });
+    })();
+
+    // Main brick mill hall
+    addBox(this.root, 12.5, 10.5, 10.5, icx - 5.5, 5.25, icz - 3, millTex);
+    addBox(this.root, 13.2, 1.3, 11.2, icx - 5.5, 10.9, icz - 3, 0x3b4048);
+    addBox(this.root, 11.0, 2.0, 7.6, icx - 5.5, 12.4, icz - 3, 0x454a52);
+    // Secondary brick grain wing
+    addBox(this.root, 8.0, 8.2, 9.0, icx + 6.5, 4.1, icz - 3.5, millTex);
+    addBox(this.root, 8.6, 1.2, 9.6, icx + 6.5, 8.6, icz - 3.5, 0x3b4048);
+    // Iconic sleek white-glass modern link atrium between the two mills
+    addBox(this.root, 4.5, 6.2, 7.2, icx + 1.2, 3.1, icz - 3, 0x8cc6db, { roughness: 0.2, metalness: 0.4 });
+    addBox(this.root, 5.2, 0.7, 8.0, icx + 1.2, 6.5, icz - 3, 0xf2f2f2);
+    // White Spichrz (Biały Spichrz) on west terrace edge
+    addBox(this.root, 5.5, 6.0, 8.5, icx - 13.5, 3.0, icz + 5.5, 0xf0e9dc);
+    addBox(this.root, 6.0, 1.2, 9.0, icx - 13.5, 6.4, icz + 5.5, 0x9b3e2d);
     // Sign
     const mrTex = createSignTexture('MŁYNY ROTHERA', '#3a2218', '#ffe4b5', {
-      width: 256,
-      height: 48,
-      font: '900 28px system-ui, sans-serif',
+      width: 256, height: 48, font: '900 28px system-ui, sans-serif',
     });
-    addBox(this.root, 10, 1.8, 0.35, icx - 4, 8.2, icz + 3.8, new THREE.MeshBasicMaterial({ map: mrTex }), { castShadow: false });
-    this.addAABB(icx + 1, icz - 0.5, 25, 12, 'building');
+    addBox(this.root, 10.5, 1.7, 0.35, icx - 5.5, 8.4, icz + 2.5, new THREE.MeshBasicMaterial({ map: mrTex }), { castShadow: false });
+    // Tiny moored colorful kayaks / pleasure boats on the Brda beside Wyspa Młyńska!
+    for (const [bx, bz, col] of [[icx + 4, isl.maxZ + 2.2, 0xe74c3c], [icx + 9, isl.maxZ + 2.4, 0xf1c40f], [icx - 8, isl.minZ - 2.1, 0x2ecc71]]) {
+      addBox(this.root, 3.4, 0.45, 1.15, bx, -1.05, bz, col, { castShadow: false });
+      addBox(this.root, 2.0, 0.4, 0.9, bx, -0.7, bz, 0xf4f4f4, { castShadow: false });
+    }
+    this.addAABB(icx - 1, icz - 2.5, 27, 13, 'building');
   }
 
   buildRoundabouts() {
@@ -252,21 +290,24 @@ export class BydgoszczWorld {
   }
 
   buildSpichrzeAndWalker() {
-    // ICONIC BYDGOSZCZ SPICHRZE (3 stepped half-timbered historic granaries overlooking Brda!)
+    // ICONIC BYDGOSZCZ SPICHRZE (stepped mur pruski granaries with X-bracing, hoists & brick quay!)
     const sx = 32;
     const sz = 43;
     const g = new THREE.Group();
     g.position.set(sx, 0, sz);
 
+    // Wooden riverside promenade deck + red-brick quay base
+    addBox(g, 42, 0.45, 5.2, 0, 0.14, 7.6, 0x9b6d41, { castShadow: false });
+    addBox(g, 42, 0.5, 1.0, 0, 0.25, 10.1, 0xd4cbb8, { castShadow: false });
+
     const makeTimberTex = (bgHex) => {
       const c = document.createElement('canvas');
-      c.width = 128;
-      c.height = 128;
+      c.width = 128; c.height = 128;
       const ctx = c.getContext('2d');
       ctx.fillStyle = bgHex;
       ctx.fillRect(0, 0, 128, 128);
-      // Iconic mur pruski timber framing!
-      ctx.strokeStyle = '#3b2618';
+      // Iconic mur pruski dark timber framing + diagonal St. Andrew's X-braces!
+      ctx.strokeStyle = '#362113';
       ctx.lineWidth = 6;
       for (let x = 0; x <= 128; x += 32) {
         ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 128); ctx.stroke();
@@ -277,84 +318,128 @@ export class BydgoszczWorld {
       ctx.lineWidth = 4;
       ctx.beginPath(); ctx.moveTo(0, 32); ctx.lineTo(32, 0); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(96, 0); ctx.lineTo(128, 32); ctx.stroke();
-      // Tiny dark shuttered granary windows
-      ctx.fillStyle = '#251e18';
-      ctx.fillRect(42, 42, 12, 14);
-      ctx.fillRect(74, 42, 12, 14);
-      ctx.fillRect(42, 74, 12, 14);
-      ctx.fillRect(74, 74, 12, 14);
+      ctx.beginPath(); ctx.moveTo(0, 96); ctx.lineTo(32, 128); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(96, 128); ctx.lineTo(128, 96); ctx.stroke();
+      // Shuttered historic granary hatches
+      ctx.fillStyle = '#241c15';
+      for (const wy of [40, 72]) {
+        ctx.fillRect(41, wy, 14, 16);
+        ctx.fillRect(73, wy, 14, 16);
+      }
+      // Subtle arched loading door at bottom center
+      ctx.fillStyle = '#5c3821';
+      ctx.fillRect(50, 98, 28, 30);
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
       return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 });
     };
 
+    // Classic stepped Bydgoszcz silhouette (3 tall main granaries + 2 flanking annexes!)
     const specs = [
-      { ox: -11, h: 10.5, d: 11, bg: '#eadfc9' },
-      { ox: 0, h: 12.2, d: 12.5, bg: '#e3d0ae' },
-      { ox: 11, h: 9.8, d: 10.5, bg: '#ebd8b8' },
+      { ox: -16.5, w: 6.2, h: 7.4, d: 9.0, bg: '#eadfc9' },
+      { ox: -9.8, w: 8.0, h: 10.6, d: 11.2, bg: '#f0e4cd' },
+      { ox: -0.6, w: 9.2, h: 12.8, d: 12.6, bg: '#e6d3b1' },
+      { ox: 9.0, w: 8.4, h: 10.2, d: 11.0, bg: '#eddbb9' },
+      { ox: 16.5, w: 6.0, h: 7.2, d: 8.8, bg: '#dfd0b5' },
     ];
     for (const sp of specs) {
-      addBox(g, 9.6, sp.h, sp.d, sp.ox, sp.h / 2, 0, makeTimberTex(sp.bg));
+      addBox(g, sp.w, sp.h, sp.d, sp.ox, sp.h / 2, 0, makeTimberTex(sp.bg));
+      // Ground-floor stone foundation plinth
+      addBox(g, sp.w + 0.3, 1.4, sp.d + 0.3, sp.ox, 0.7, 0, 0x8f8272, { castShadow: false });
       // Steep red-tile Bydgoszcz granary roofs!
-      addBox(g, 10.2, 1.8, sp.d + 0.8, sp.ox, sp.h + 0.9, 0, 0x9b3e2d);
-      addBox(g, 9.6, 2.2, sp.d * 0.65, sp.ox, sp.h + 2.6, 0, 0x853324);
+      addBox(g, sp.w + 0.6, 1.6, sp.d + 0.8, sp.ox, sp.h + 0.8, 0, 0x9b3e2d);
+      addBox(g, sp.w - 0.5, 1.9, sp.d * 0.66, sp.ox, sp.h + 2.3, 0, 0x873425);
+      addBox(g, sp.w - 1.4, 1.4, sp.d * 0.34, sp.ox, sp.h + 3.5, 0, 0x732a1d);
+      // Iconic projecting wooden granary hoist beam on main trio!
+      if (sp.h > 9) {
+        addBox(g, 0.45, 0.45, 2.6, sp.ox, sp.h + 1.8, sp.d / 2 + 1.0, 0x3b2618, { castShadow: false });
+      }
     }
 
-    const spTex = createSignTexture('SPICHRZE', '#3b2618', '#ffd88a', {
-      width: 256,
-      height: 50,
-      font: '900 32px system-ui, sans-serif',
+    const spTex = createSignTexture('SPICHRZE NAD BRDĄ', '#3b2618', '#ffd88a', {
+      width: 320, height: 50, font: '900 28px system-ui, sans-serif',
     });
-    addBox(g, 12, 1.8, 0.35, 0, 7.6, 6.6, new THREE.MeshBasicMaterial({ map: spTex }), { castShadow: false });
+    addBox(g, 14, 1.8, 0.35, -0.5, 7.6, 6.7, new THREE.MeshBasicMaterial({ map: spTex }), { castShadow: false });
 
     this.root.add(g);
-    this.addAABB(sx, sz, 32, 13, 'building');
+    this.addAABB(sx, sz, 39, 13, 'building');
 
-    // "Przechodzący przez rzekę" balancing sculpture suspended over the Brda!
-    addBox(this.root, 0.25, 0.25, 42, 21, 9.5, 75, 0x22262b, { castShadow: false });
-    addBox(this.root, 0.8, 2.6, 0.8, 21, 10.8, 75, 0x22262b, { castShadow: false });
-    addBox(this.root, 4.5, 0.2, 0.2, 21, 11.2, 75, 0x22262b, { castShadow: false }); // balancing pole!
+    // "Przechodzący przez rzekę" iconic balancing sculpture over the Brda!
+    addBox(this.root, 0.35, 11.5, 0.35, 21, 5.75, 54, 0x22262b, { castShadow: false });
+    addBox(this.root, 0.35, 11.5, 0.35, 21, 5.75, 96, 0x22262b, { castShadow: false });
+    addBox(this.root, 0.22, 0.22, 42, 21, 10.6, 75, 0x1e2226, { castShadow: false });
+    const fig = new THREE.Group();
+    fig.position.set(21, 11.9, 75);
+    fig.rotation.z = 0.14;
+    addBox(fig, 0.72, 2.3, 0.72, 0, 0.4, 0, 0x1f2124, { castShadow: false }); // torso
+    addBox(fig, 0.62, 0.62, 0.62, 0, 1.9, 0, 0x1f2124, { castShadow: false }); // head
+    addBox(fig, 5.6, 0.16, 0.16, 0, 0.9, 0, 0x111214, { castShadow: false }); // balancing pole!
+    addBox(fig, 0.38, 0.22, 0.7, 0.1, -0.95, 0.2, 0xf2c94c, { castShadow: false }); // iconic golden sandals accent!
+    this.root.add(fig);
   }
 
   buildOperaNova() {
-    // ICONIC OPERA NOVA — 3 gleaming interlocking white-glass cylinders right on the Brda!
+    // ICONIC OPERA NOVA — 3 gleaming interlocking white-glass rotundas with cantilevered ribbons & river amphitheater!
     const ox = -96;
     const oz = 38;
     const g = new THREE.Group();
     g.position.set(ox, 0, oz);
 
+    // Wide pale-granite lakeside amphitheater podium sloping toward the Brda
+    addBox(g, 32, 0.8, 28, 1, 0.4, 3, 0xe6e2d8, { castShadow: false });
+    addBox(g, 24, 0.6, 6, 1, 0.3, 17, 0xd8d3c7, { castShadow: false });
+
     const drums = [
-      [-9, 4, 8.2, 9.5],
-      [2, -5, 10.2, 12.0],
-      [11, 5, 7.8, 8.8],
+      [-9.5, 3.8, 8.6, 9.8],
+      [1.8, -4.5, 10.8, 12.6],
+      [11.2, 4.8, 8.2, 9.0],
     ];
     for (const [dx, dz, r, h] of drums) {
       const body = new THREE.Mesh(
-        new THREE.CylinderGeometry(r, r, h, 24),
+        new THREE.CylinderGeometry(r, r, h, 28),
         getRotundaGlassMaterial()
       );
-      body.position.set(dx, h / 2, dz);
+      body.position.set(dx, h / 2 + 0.6, dz);
       body.castShadow = true;
       g.add(body);
 
+      // Iconic gleaming white cantilevered horizontal balcony ribbons wrapping each drum!
+      for (const frac of [0.34, 0.68]) {
+        const ring = new THREE.Mesh(
+          new THREE.CylinderGeometry(r + 0.72, r + 0.72, 0.78, 28),
+          stdMat(0xf4f7f9, { roughness: 0.4 })
+        );
+        ring.position.set(dx, h * frac + 0.6, dz);
+        g.add(ring);
+      }
+
+      // Roof crown ring + glass skylight lantern
       const cap = new THREE.Mesh(
-        new THREE.CylinderGeometry(r + 0.45, r + 0.45, 1.3, 24),
-        stdMat(0xf4f7f9, { roughness: 0.45 })
+        new THREE.CylinderGeometry(r + 0.85, r + 0.85, 1.4, 28),
+        stdMat(0xf7f9fa, { roughness: 0.4 })
       );
-      cap.position.set(dx, h + 0.5, dz);
+      cap.position.set(dx, h + 1.0, dz);
       cap.castShadow = true;
       g.add(cap);
+
+      const skylight = new THREE.Mesh(
+        new THREE.CylinderGeometry(r * 0.56, r * 0.64, 0.9, 16),
+        stdMat(0x88d4ec, { emissive: 0x3b8ea5, emissiveIntensity: 0.3, roughness: 0.15 })
+      );
+      skylight.position.set(dx, h + 1.9, dz);
+      g.add(skylight);
     }
 
+    // Warm golden foyer entrance glow facing the Brda
+    addBox(g, 11, 3.8, 0.6, 1.5, 2.5, 11.8, stdMat(0xffe09c, { emissive: 0xffb74d, emissiveIntensity: 0.55 }), { castShadow: false });
+
     const opTex = createSignTexture('OPERA NOVA', '#1c3040', '#ffffff', {
-      width: 256,
-      height: 50,
-      font: '900 32px system-ui, sans-serif',
+      width: 256, height: 50, font: '900 32px system-ui, sans-serif',
     });
-    addBox(g, 11, 2.0, 0.4, 2, 13.8, 5.2, new THREE.MeshBasicMaterial({ map: opTex }), { castShadow: false });
+    addBox(g, 12, 2.1, 0.4, 1.8, 14.5, 5.8, new THREE.MeshBasicMaterial({ map: opTex }), { castShadow: false });
 
     this.root.add(g);
-    this.addCircleCollider(ox, oz, 15.5, 'rotunda');
+    this.addCircleCollider(ox, oz, 16.0, 'rotunda');
   }
 
   buildBazylika() {
@@ -407,36 +492,201 @@ export class BydgoszczWorld {
     this.addAABB(bx - 2, bz, 36, 31, 'pkin');
   }
 
+  buildPocztaGlowna() {
+    // ICONIC POCZTA GŁÓWNA (ul. Jagiellońska overlooking the Brda!) — neo-Gothic red brick & green clock turret!
+    const px = 110;
+    const pz = 42;
+    const g = new THREE.Group();
+    g.position.set(px, 0, pz);
+
+    const brickTex = (() => {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#92352c';
+      ctx.fillRect(0, 0, 128, 128);
+      for (let y = 0; y < 128; y += 16) {
+        ctx.fillStyle = 'rgba(50,15,10,0.25)';
+        ctx.fillRect(0, y, 128, 1);
+      }
+      // Stone horizontal Gothic belt bands
+      ctx.fillStyle = '#e5dccb';
+      ctx.fillRect(0, 42, 128, 5);
+      ctx.fillRect(0, 88, 128, 5);
+      // Tall pointed neo-Gothic windows
+      for (let col = 0; col < 4; col++) {
+        const wx = col * 32 + 7;
+        for (const wy of [10, 52]) {
+          ctx.fillStyle = '#ece3d2';
+          ctx.fillRect(wx - 2, wy - 2, 18, 28);
+          ctx.fillStyle = col === 1 && wy === 52 ? '#ffe49c' : '#263845';
+          ctx.fillRect(wx, wy, 14, 24);
+        }
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return new THREE.MeshStandardMaterial({ map: t, roughness: 0.82 });
+    })();
+
+    // Main red-brick wing & flanking courtyard gable
+    addBox(g, 32, 10.6, 15, 0, 5.3, 0, brickTex);
+    addBox(g, 33, 1.8, 16, 0, 11.4, 0, 0x3b4149);
+    addBox(g, 30, 2.2, 11, 0, 13.0, 0, 0x31363d);
+    // Decorative stepped stone gable peak facing north (Jagiellońska)
+    addBox(g, 9.5, 4.2, 1.4, 0, 12.6, -7.8, 0xe8dfd0);
+    addBox(g, 5.5, 2.6, 1.4, 0, 15.2, -7.8, 0x92352c);
+    // Iconic neo-Gothic green-copper corner clock turret!
+    addBox(g, 5.6, 14.5, 5.6, -14.5, 7.25, -4.5, brickTex);
+    addBox(g, 6.2, 1.0, 6.2, -14.5, 14.8, -4.5, 0xe8dfd0, { castShadow: false });
+    addBox(g, 4.2, 3.6, 4.2, -14.5, 17.0, -4.5, 0x3f8b75);
+    addBox(g, 2.2, 3.6, 2.2, -14.5, 20.2, -4.5, 0x347562);
+    // Polish Post yellow-blue sign!
+    const pgTex = createSignTexture('POCZTA GŁÓWNA', '#0f4c9c', '#ffd026', {
+      width: 320, height: 56, border: '#ffd026', borderWidth: 6, font: '900 30px system-ui, sans-serif',
+    });
+    const pgMat = new THREE.MeshBasicMaterial({ map: pgTex });
+    addBox(g, 14, 2.2, 0.4, 0, 7.8, -7.8, pgMat, { castShadow: false });
+    addBox(g, 14, 2.2, 0.4, 0, 7.8, 7.8, pgMat, { castShadow: false });
+
+    this.root.add(g);
+    this.addAABB(px, pz, 34, 16, 'building');
+  }
+
+  buildHotelSavoy() {
+    // ICONIC HOTEL SAVOY (ul. Jagiellońska / Gdańska corner!) — warm sandstone Art Nouveau + dark copper cupola!
+    const hx = 36;
+    const hz = -36;
+    const g = new THREE.Group();
+    g.position.set(hx, 0, hz);
+
+    const savoyMat = getKamienicaMaterial(0xcfc5b2, { seed: 1912, repeatX: 2, repeatY: 2, rows: 3 });
+    addBox(g, 30, 14.2, 28, 0, 7.1, 0, savoyMat);
+    // Grand dark-stone ground floor arcade & warm restaurant windows
+    addBox(g, 30.8, 4.6, 28.8, 0, 2.3, 0, getShopArcadeMaterial(0x3a3734, 2), { castShadow: false });
+    // Champagne cornice & steep mansard slate roof
+    addBox(g, 31.6, 1.2, 29.6, 0, 14.5, 0, 0xe8dfd0, { castShadow: false });
+    addBox(g, 30.6, 2.2, 28.6, 0, 16.0, 0, 0x3b444d);
+    addBox(g, 27.6, 1.8, 25.6, 0, 17.6, 0, 0x313a42);
+
+    // Signature curved corner cupola turret facing Jagiellońska / Gdańska!
+    const turret = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.4, 4.6, 15.2, 16),
+      stdMat(0xdcd3c0, { roughness: 0.7 })
+    );
+    turret.position.set(-13.8, 7.6, 12.8);
+    turret.castShadow = true;
+    g.add(turret);
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(4.8, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      stdMat(0x3b6e64, { roughness: 0.4, metalness: 0.35 })
+    );
+    dome.position.set(-13.8, 15.2, 12.8);
+    g.add(dome);
+    addBox(g, 0.45, 3.6, 0.45, -13.8, 21.6, 12.8, 0xffd026, { castShadow: false });
+
+    // Ornate glowing rooftop neon-gold HOTEL SAVOY sign
+    const svTex = createSignTexture('HOTEL SAVOY', '#1d2228', '#ffd86b', {
+      width: 320, height: 60, border: '#ffd86b', borderWidth: 6, font: '900 34px system-ui, sans-serif',
+    });
+    const svMat = new THREE.MeshBasicMaterial({ map: svTex });
+    addBox(g, 15, 2.8, 0.45, 0, 18.8, 14.3, svMat, { castShadow: false });
+    addBox(g, 0.45, 2.8, 15, -15.3, 18.8, 0, svMat, { castShadow: false });
+
+    this.root.add(g);
+    this.addAABB(hx, hz, 31, 29, 'building');
+  }
+
+  buildNordicHaven() {
+    // ICONIC NORDIC HAVEN — Bydgoszcz's flagship modern luxury stepped glass tower overlooking the Brda & Opera Nova!
+    const nx = -112;
+    const nz = 148;
+    const g = new THREE.Group();
+    g.position.set(nx, 0, nz);
+
+    const glassMat = getGlassTowerMaterial(0x5d89a3, 2, 3);
+    // Wide modern podium
+    addBox(g, 28, 4.6, 26, 0, 2.3, 0, getShopArcadeMaterial(0x2d3b46, 2));
+    // Lower main glass slab
+    addBox(g, 24, 11.5, 20, 0, 10.3, -1, glassMat);
+    // Upper stepped luxury tower section (distinctive Nordic Haven asymmetric silhouette!)
+    addBox(g, 15, 9.5, 16, 4.5, 20.8, -2, glassMat);
+
+    // Signature crisp white cantilevered balcony ribbons wrapping every floor!
+    for (let y = 7.2; y <= 15.2; y += 3.0) {
+      addBox(g, 25.4, 0.55, 21.4, 0, y, -1, 0xf2f5f7, { castShadow: false });
+    }
+    for (let y = 18.2; y <= 24.4; y += 3.0) {
+      addBox(g, 16.4, 0.55, 17.4, 4.5, y, -2, 0xf2f5f7, { castShadow: false });
+    }
+    // Glowing amber top penthouse accent strip
+    addBox(g, 15.6, 1.0, 16.6, 4.5, 25.8, -2, stdMat(0xffe19c, { emissive: 0xffb74d, emissiveIntensity: 0.45 }), { castShadow: false });
+
+    const nhTex = createSignTexture('NORDIC HAVEN', '#102a3c', '#ffffff', {
+      width: 320, height: 56, border: '#8fe8ff', borderWidth: 6, font: '900 32px system-ui, sans-serif',
+    });
+    const nhMat = new THREE.MeshBasicMaterial({ map: nhTex });
+    addBox(g, 13.5, 2.4, 0.45, 4.5, 26.8, -10.3, nhMat, { castShadow: false });
+    addBox(g, 13.5, 2.4, 0.45, 4.5, 26.8, 6.3, nhMat, { castShadow: false });
+
+    this.root.add(g);
+    this.addAABB(nx, nz, 28, 26, 'skyscraper');
+  }
+
   buildStaryRynekAndKatedra() {
     // Open cobblestone Stary Rynek square cleanly below N-S/E-W road layers (top = 0.04)
     const rynek = new THREE.Mesh(
-      new THREE.BoxGeometry(58, 0.08, 42),
-      getPlazaTileMaterial(0xd5ccba, 10, 8)
+      new THREE.BoxGeometry(62, 0.08, 44),
+      getPlazaTileMaterial(0xd5ccba, 12, 8)
     );
     rynek.position.set(0, 0.0, 126);
     rynek.receiveShadow = true;
     this.root.add(rynek);
+    // Decorative compass border stripes
+    addBox(this.root, 56, 0.03, 1.1, 0, 0.04, 145, 0xbab09f, { castShadow: false });
+    addBox(this.root, 1.1, 0.03, 38, 27, 0.04, 126, 0xbab09f, { castShadow: false });
 
     // Katedra Bydgoska (Gothic red brick church just south of the Brda!)
     const kx = -32;
     const kz = 104;
     const kMat = stdMat(0x9e3f30, { roughness: 0.85 });
     addBox(this.root, 20, 10.5, 13, kx, 5.25, kz, kMat);
-    addBox(this.root, 20.6, 2.8, 13.6, kx, 11.8, kz, 0x454a52);
+    // Gothic brick buttresses along nave
+    for (let ox = -8; ox <= 8; ox += 4) {
+      addBox(this.root, 1.1, 9.2, 14.4, kx + ox, 4.6, kz, 0x873225, { castShadow: false });
+    }
+    // Stained glass rose window accent on east gable facing Mostowa
+    const rose = new THREE.Mesh(
+      new THREE.CircleGeometry(2.3, 16),
+      stdMat(0xffe08a, { emissive: 0xffa726, emissiveIntensity: 0.35 })
+    );
+    rose.position.set(kx + 10.15, 6.8, kz);
+    rose.rotation.y = Math.PI / 2;
+    this.root.add(rose);
+    // Steep slate roof & clock bell tower with green copper spire
+    addBox(this.root, 20.6, 2.6, 13.6, kx, 11.7, kz, 0x454a52);
+    addBox(this.root, 19.2, 1.8, 8.6, kx, 13.8, kz, 0x383e45);
     addBox(this.root, 6.2, 16.5, 6.2, kx - 10, 8.25, kz, kMat);
-    addBox(this.root, 4.4, 5.0, 4.4, kx - 10, 18.8, kz, 0x3b8a72); // patina spire
+    addBox(this.root, 4.4, 4.8, 4.4, kx - 10, 18.8, kz, 0x3b8a72);
+    addBox(this.root, 2.2, 3.6, 2.2, kx - 10, 22.8, kz, 0x317560);
     this.addAABB(kx - 1, kz, 24, 14, 'building');
 
-    // Ratusz (Baroque cream town hall on west edge of Stary Rynek)
-    addBox(this.root, 18, 9.8, 14, -34, 4.9, 148, 0xead8be);
-    addBox(this.root, 18.6, 1.8, 14.6, -34, 10.6, 148, 0x8d4132);
-    addBox(this.root, 4.5, 14, 4.5, -34, 12.2, 148, 0xead8be);
-    this.addAABB(-34, 148, 19, 15, 'building');
+    // Ratusz (Baroque former Jesuit College on west edge of Stary Rynek)
+    addBox(this.root, 19, 10.2, 14.5, -34, 5.1, 148, getKamienicaMaterial(0xead8be, { seed: 55, repeatX: 2, repeatY: 1, rows: 2 }));
+    addBox(this.root, 19.6, 3.8, 15.0, -34, 1.9, 148, getShopArcadeMaterial(0x524b41, 2), { castShadow: false });
+    addBox(this.root, 19.6, 1.8, 15.2, -34, 11.0, 148, 0x8d4132);
+    // Double-tiered Baroque clock spire tower
+    addBox(this.root, 5.0, 14.8, 5.0, -34, 12.2, 148, 0xead8be);
+    addBox(this.root, 3.6, 2.6, 3.6, -34, 20.4, 148, 0x3b7a68);
+    addBox(this.root, 1.8, 2.8, 1.8, -34, 23.0, 148, 0x316657);
+    this.addAABB(-34, 148, 20, 15.5, 'building');
 
-    // Pomnik Walki i Męczeństwa on Stary Rynek
-    addBox(this.root, 4.2, 1.2, 4.2, 22, 0.6, 142, 0xb8afa0);
-    addBox(this.root, 2.2, 6.5, 1.6, 22, 4.2, 142, 0x2e2d2b);
-    this.addCircleCollider(22, 142, 3.0, 'fountain');
+    // Pomnik Walki i Męczeństwa on Stary Rynek with stepped granite base & red flowerbed
+    addBox(this.root, 6.2, 0.7, 6.2, 22, 0.35, 142, 0xb8afa0);
+    addBox(this.root, 4.4, 0.9, 4.4, 22, 1.1, 142, 0x9c9488);
+    addBox(this.root, 3.0, 6.4, 1.8, 22, 4.6, 142, 0x2a2926);
+    addBox(this.root, 1.8, 5.0, 2.2, 23.0, 4.2, 142, 0x353330);
+    addBox(this.root, 5.4, 0.35, 1.2, 22, 0.9, 145, 0xd42b2b, { castShadow: false });
+    this.addCircleCollider(22, 142, 3.3, 'fountain');
   }
 
   buildParkAndPotop() {
@@ -483,22 +733,26 @@ export class BydgoszczWorld {
       { text: 'ŻABKA', bg: '#007a33', fg: '#ffffff', border: '#9be000', awning: 0x008a3a },
       { text: 'KAWIARNIA', bg: '#3e2723', fg: '#f8d7a0' },
       { text: 'BAR MLECZNY', bg: '#2874a6', fg: '#f9e79f' },
+      { text: 'PIEROGARNIA', bg: '#a93226', fg: '#fce7b2' },
+      { text: 'ANTYKWARIAT', bg: '#6e2c00', fg: '#fbeee6' },
       { text: 'APTEKA', bg: '#1e8449', fg: '#ffffff' },
-      { text: 'KSIĘGARNIA', bg: '#6e2c00', fg: '#fbeee6' },
     ];
 
     const blocks = [
-      { x: 36, z: -36, w: 32, d: 34, h: 11.5, shopIdx: 0 },
+      // (36, -36) reserved for iconic Hotel Savoy!
       { x: 36, z: -86, w: 32, d: 28, h: 11.0, shopIdx: 1 },
       { x: -34, z: -86, w: 32, d: 28, h: 10.5, shopIdx: 2 },
       { x: -112, z: -36, w: 32, d: 34, h: 12.0, shopIdx: 1 },
       { x: -112, z: -86, w: 32, d: 28, h: 10.8, shopIdx: 3 },
-      { x: 110, z: -86, w: 32, d: 28, h: 11.2, shopIdx: 4 },
-      { x: 36, z: 148, w: 32, d: 26, h: 10.5, shopIdx: 5 },
-      { x: -112, z: 148, w: 32, d: 26, h: 11.0, shopIdx: 0 },
+      { x: 110, z: -86, w: 32, d: 28, h: 11.2, shopIdx: 6 },
+      // Iconic charming ul. Długa kamienice row!
+      { x: 36, z: 148, w: 32, d: 26, h: 10.8, shopIdx: 0 },
+      { x: 36, z: 104, w: 28, d: 14, h: 9.8, shopIdx: 4 },
+      { x: -112, z: 104, w: 28, d: 14, h: 9.6, shopIdx: 5 },
+      // (-112, 148) reserved for iconic Nordic Haven!
       { x: -112, z: -152, w: 32, d: 26, h: 11.0, shopIdx: 2 },
       { x: 36, z: -152, w: 32, d: 26, h: 11.5, shopIdx: 1 },
-      { x: 110, z: -152, w: 32, d: 26, h: 10.8, shopIdx: 4 },
+      { x: 110, z: -152, w: 32, d: 26, h: 10.8, shopIdx: 6 },
     ];
 
     blocks.forEach((b, idx) => {
@@ -515,6 +769,14 @@ export class BydgoszczWorld {
       addBox(g, b.w + 0.7, 1.4, b.d + 0.7, 0, b.h + 1.4, 0, roofPalette[idx % roofPalette.length]);
       addBox(g, b.w * 0.8, 2.2, b.d * 0.8, 0, b.h + 2.8, 0, roofPalette[idx % roofPalette.length]);
       addBox(g, b.w + 0.3, 4.6, b.d + 0.3, 0, 2.3, 0, getShopArcadeMaterial(0x3b3d42, 2), { castShadow: false });
+      // Dormers, brick chimneys & wrought-iron balconies with red pelargonie!
+      for (const ox of [-b.w * 0.25, b.w * 0.25]) {
+        addBox(g, 2.2, 1.5, 2.0, ox, b.h + 2.5, b.d * 0.32, 0xece3d4, { castShadow: false });
+        addBox(g, 4.4, 0.28, 1.3, ox, 7.2, b.d / 2 + 0.6, 0xd8d0c2, { castShadow: false });
+        addBox(g, 4.4, 0.8, 0.16, ox, 7.65, b.d / 2 + 1.2, 0x363a40, { castShadow: false });
+        addBox(g, 2.0, 0.32, 0.36, ox, 8.0, b.d / 2 + 1.18, 0xd4403f, { castShadow: false });
+      }
+      addBox(g, 1.4, 2.8, 1.4, -b.w * 0.18, b.h + 4.4, -b.d * 0.12, 0x9b4f3f, { castShadow: false });
 
       const shop = shops[b.shopIdx % shops.length];
       const tex = createSignTexture(shop.text, shop.bg, shop.fg, {
@@ -681,10 +943,14 @@ export class BydgoszczWorld {
     for (const [tx, tz] of [[-48, -42], [-20, -42], [-48, -18], [-20, -18], [-42, 74], [-22, 78], [16, 102], [44, 102]]) {
       this.spawnProp('tree', tx, tz, Math.random() * 6, 1.0);
     }
-    // Classic Bydgoszcz blue-red street-name signs!
+    // Classic Bydgoszcz blue-red street-name signs + Stary Rynek cafe umbrellas!
+    for (const [ux, uz] of [[14, 134], [-14, 134], [18, 108]]) {
+      this.spawnProp('umbrella', ux, uz, 0, 0.9);
+    }
     for (const pl of [
       { text: 'ul. Gdańska', x: 13, z: -16, rot: 0 },
       { text: 'ul. Jagiellońska', x: 32, z: 29, rot: Math.PI / 2 },
+      { text: 'ul. Długa', x: -50, z: 129, rot: Math.PI / 2 },
       { text: 'Stary Rynek', x: 16, z: 108, rot: 0 },
     ]) {
       const tex = createSignTexture(pl.text, '#12468f', '#ffffff', {

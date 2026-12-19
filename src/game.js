@@ -2368,7 +2368,11 @@ export class SmashyWarszawaGame {
         drawLabel('Opera Nova', -96, 52, '#bdefff');
         drawLabel('Wyspa Młyńska', -32, 75, '#eaffd0');
         drawLabel('Bazylika', 110, -54, '#d9ffea');
-        drawLabel('Stary Rynek', 0, 126, '#2b241d');
+        drawLabel('Poczta Główna', 110, 42, '#ffd026');
+        drawLabel('Hotel Savoy', 36, -36, '#ffe8b3');
+        drawLabel('Nordic Haven', -112, 148, '#bdefff');
+        drawLabel('Stary Rynek', 0, 134, '#2b241d');
+        drawLabel('ul. Długa', -50, 118, '#fff7d6');
         drawLabel('Fontanna Potop', -34, -30, '#eaffd0');
         drawLabel('Rondo Jagiellonów', 74, -8, '#fff7d6');
         drawLabel('Plac Wolności', 0, -68, '#fff7d6');
