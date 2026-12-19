@@ -63,6 +63,9 @@ export class SmashyWarszawaGame {
     this.gameOverReason = '';
     this.shakeAmount = 0;
     this.hitstopTimer = 0;
+    this.occludedTime = 0;
+    this.droneHoldTimer = 0;
+    this.droneCamAmount = 0;
     this.floatingEvents = [];
     this.bannerTimer = 0;
 
@@ -556,6 +559,9 @@ export class SmashyWarszawaGame {
     this.bustedProgress = 0;
     this.gameOverReason = '';
     this.shakeAmount = 0;
+    this.occludedTime = 0;
+    this.droneHoldTimer = 0;
+    this.droneCamAmount = 0;
 
     // Clear enemies, heli, shells, skids
     for (const e of this.enemies) this.scene.remove(e.mesh);
@@ -1763,9 +1769,80 @@ export class SmashyWarszawaGame {
     }
   }
 
+  isPlayerOccluded(px, pz, camX, camY, camZ) {
+    // Fast slab ray-vs-AABB test from player car (y=1.4) to normal chase camera
+    const py = 1.4;
+    const dx = camX - px;
+    const dy = camY - py;
+    const dz = camZ - pz;
+
+    const heights = {
+      pkin: 46,
+      novotel: 20.5,
+      skyscraper: 24,
+      building: 13,
+      mdm: 14,
+      dworzec: 9.2,
+      zlote_tarasy: 9.8,
+      biedronka: 9.2,
+    };
+
+    for (const box of this.world.colliders) {
+      const h = heights[box.kind];
+      if (!h) continue; // skip perimeter, bridge rails, etc.
+
+      let tMin = 0.04;
+      let tMax = 0.96;
+
+      // X slab
+      if (Math.abs(dx) < 1e-5) {
+        if (px < box.minX || px > box.maxX) continue;
+      } else {
+        const t1 = (box.minX - px) / dx;
+        const t2 = (box.maxX - px) / dx;
+        tMin = Math.max(tMin, Math.min(t1, t2));
+        tMax = Math.min(tMax, Math.max(t1, t2));
+        if (tMin > tMax) continue;
+      }
+
+      // Z slab
+      if (Math.abs(dz) < 1e-5) {
+        if (pz < box.minZ || pz > box.maxZ) continue;
+      } else {
+        const t1 = (box.minZ - pz) / dz;
+        const t2 = (box.maxZ - pz) / dz;
+        tMin = Math.max(tMin, Math.min(t1, t2));
+        tMax = Math.min(tMax, Math.max(t1, t2));
+        if (tMin > tMax) continue;
+      }
+
+      // Check whether the ray passes below the building roof at entry
+      const entryY = py + dy * tMin;
+      if (entryY < h) return true;
+    }
+
+    // Check Rotunda PKO cylinder occlusion
+    for (const cc of this.world.circleColliders) {
+      if (cc.kind !== 'rotunda') continue;
+      const segLenSq = dx * dx + dz * dz;
+      if (segLenSq < 1e-5) continue;
+      const t = Math.max(0.04, Math.min(0.96, ((cc.x - px) * dx + (cc.z - pz) * dz) / segLenSq));
+      const nearX = px + dx * t;
+      const nearZ = pz + dz * t;
+      const nearY = py + dy * t;
+      if (nearY < 8.6 && Math.hypot(nearX - cc.x, nearZ - cc.z) < cc.r) return true;
+    }
+
+    return false;
+  }
+
   updateCamera(dt) {
     if (this.state === 'menu') {
       // Dramatic sunlit orbit framing lower-scale PKiN, Rotunda PKO & Rondo Dmowskiego!
+      if (Math.abs(this.camera.fov - 44) > 0.05) {
+        this.camera.fov = 44;
+        this.camera.updateProjectionMatrix();
+      }
       const a = this.time * 0.14 + 0.35;
       const cx = -2;
       const cz = 22;
@@ -1782,9 +1859,9 @@ export class SmashyWarszawaGame {
     const lookAheadZ = p.z + p.vz * 0.28;
 
     const zoomOut = speedRatio * 12 + (this.wantedStars - 1) * 2.0;
-    const desiredCamX = lookAheadX + 18 + zoomOut * 0.38;
-    const desiredCamY = this.state === 'gameover' ? 34 : 48 + zoomOut * 0.58;
-    const desiredCamZ = lookAheadZ + 29 + zoomOut * 0.62;
+    const normCamX = lookAheadX + 18 + zoomOut * 0.38;
+    const normCamY = this.state === 'gameover' ? 34 : 48 + zoomOut * 0.58;
+    const normCamZ = lookAheadZ + 29 + zoomOut * 0.62;
 
     if (this.state === 'gameover') {
       const a = this.time * 0.45;
@@ -1797,10 +1874,44 @@ export class SmashyWarszawaGame {
       return;
     }
 
+    // Automatic Drone Camera: if player car stays hidden behind a building, smoothly lift overhead!
+    if (this.state === 'playing') {
+      const occluded = this.isPlayerOccluded(p.x, p.z, normCamX, normCamY, normCamZ);
+      if (occluded) {
+        this.occludedTime += dt;
+        if (this.occludedTime > 0.35) {
+          this.droneHoldTimer = 1.1; // hold bird's-eye briefly after emerging clear
+        }
+      } else {
+        this.occludedTime = Math.max(0, this.occludedTime - dt * 1.8);
+        if (this.droneHoldTimer > 0) this.droneHoldTimer -= dt;
+      }
+      const targetDrone = this.droneHoldTimer > 0 ? 1 : 0;
+      const droneLerp = targetDrone > this.droneCamAmount ? 4.2 : 2.6;
+      this.droneCamAmount += (targetDrone - this.droneCamAmount) * Math.min(1, dt * droneLerp);
+    }
+
+    // Smoothly blend between 3/4 chase camera and overhead bird's-eye drone camera
+    const d = this.droneCamAmount * this.droneCamAmount * (3 - 2 * this.droneCamAmount); // smoothstep
+    const droneCamX = p.x + 3;
+    const droneCamY = 88;
+    const droneCamZ = p.z + 7;
+
+    const desiredCamX = normCamX + (droneCamX - normCamX) * d;
+    const desiredCamY = normCamY + (droneCamY - normCamY) * d;
+    const desiredCamZ = normCamZ + (droneCamZ - normCamZ) * d;
+
     const smooth = Math.min(1, dt * 6.5);
     this.camera.position.x += (desiredCamX - this.camera.position.x) * smooth;
     this.camera.position.y += (desiredCamY - this.camera.position.y) * smooth;
     this.camera.position.z += (desiredCamZ - this.camera.position.z) * smooth;
+
+    // Gentle FOV widen when lifting into drone view
+    const desiredFov = 44 + d * 4;
+    if (Math.abs(this.camera.fov - desiredFov) > 0.05) {
+      this.camera.fov += (desiredFov - this.camera.fov) * Math.min(1, dt * 5);
+      this.camera.updateProjectionMatrix();
+    }
 
     // Micro screen shake on smash/crash
     let sx = 0;
@@ -1813,7 +1924,9 @@ export class SmashyWarszawaGame {
       this.shakeAmount = 0;
     }
 
-    this.camera.lookAt(lookAheadX + sx, 1.5 + sy, lookAheadZ);
+    const targetLookX = lookAheadX + (p.x - lookAheadX) * d;
+    const targetLookZ = lookAheadZ + (p.z - lookAheadZ) * d;
+    this.camera.lookAt(targetLookX + sx, 1.5 + sy, targetLookZ);
 
     // Move sun shadow frustum smoothly with player for razor-sharp shadows across entire Warsaw!
     this.sun.position.set(p.x + 85, 135, p.z + 95);
