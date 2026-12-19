@@ -856,11 +856,13 @@ export class SmashyWarszawaGame {
   }
 
   updateOverlays() {
-    if (this.state !== 'playing' && this.simplePointers && this.simplePointers.size > 0) {
+    if (this.state !== 'playing' && this.simplePointers && (this.simplePointers.size > 0 || this.simpleBrakeHeld)) {
       this.simplePointers.clear();
+      this.simpleBrakeHeld = false;
       this.touchInput.left = this.touchInput.right = this.touchInput.brake = this.touchInput.drift = false;
       document.getElementById('steer-zone-left')?.classList.remove('pressed');
       document.getElementById('steer-zone-right')?.classList.remove('pressed');
+      document.getElementById('simple-brake')?.classList.remove('pressed');
       document.getElementById('both-brake-hint')?.classList.remove('braking');
     }
     document.getElementById('menu-overlay').classList.toggle('hidden', this.state !== 'menu');
@@ -1043,10 +1045,10 @@ export class SmashyWarszawaGame {
       const both = hasL && hasR;
       this.touchInput.left = hasL && !both;
       this.touchInput.right = hasR && !both;
-      this.touchInput.brake = both;
+      this.touchInput.brake = both || !!this.simpleBrakeHeld;
       zoneL?.classList.toggle('pressed', hasL);
       zoneR?.classList.toggle('pressed', hasR);
-      brakeHint?.classList.toggle('braking', both);
+      brakeHint?.classList.toggle('braking', this.touchInput.brake);
     };
     const bindZone = (el, side) => {
       if (!el) return;
@@ -1067,10 +1069,28 @@ export class SmashyWarszawaGame {
     bindZone(zoneL, 'left');
     bindZone(zoneR, 'right');
 
+    const simpleBrake = document.getElementById('simple-brake');
+    if (simpleBrake) {
+      const setB = (v) => (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.sound.unlock();
+        if (v) simpleBrake.setPointerCapture?.(ev.pointerId);
+        this.simpleBrakeHeld = v;
+        this.touchInput.brake = v || (this.simplePointers.size > 0 && Array.from(this.simplePointers.values()).includes('left') && Array.from(this.simplePointers.values()).includes('right'));
+        simpleBrake.classList.toggle('pressed', v);
+        brakeHint?.classList.toggle('braking', this.touchInput.brake);
+      };
+      simpleBrake.addEventListener('pointerdown', setB(true));
+      simpleBrake.addEventListener('pointerup', setB(false));
+      simpleBrake.addEventListener('pointercancel', setB(false));
+    }
+
     const simpleDrift = document.getElementById('simple-drift');
     if (simpleDrift) {
       const setD = (v) => (ev) => {
         ev.preventDefault();
+        ev.stopPropagation();
         this.sound.unlock();
         if (v) simpleDrift.setPointerCapture?.(ev.pointerId);
         this.touchInput.drift = v;
@@ -1085,6 +1105,7 @@ export class SmashyWarszawaGame {
     if (simpleTurbo) {
       simpleTurbo.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
+        ev.stopPropagation();
         this.sound.unlock();
         simpleTurbo.classList.add('pressed');
         if (this.player && this.player.isTank) this.firePlayerCannon();
@@ -1465,7 +1486,7 @@ export class SmashyWarszawaGame {
       fwdVel += accel * dt;
     } else if (down) {
       if (fwdVel > 4) fwdVel -= spec.brake * dt;
-      else fwdVel -= accel * 0.65 * dt;
+      else fwdVel -= accel * 0.95 * dt;
     } else {
       // Natural rolling friction
       fwdVel *= Math.exp(-1.5 * dt);
