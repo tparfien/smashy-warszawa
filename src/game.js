@@ -42,8 +42,9 @@ export class SmashyWarszawaGame {
 
     this.sound = new SoundEngine();
 
-    // Detect touch-capable mobile/tablet reliably
-    const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches;
+    // Detect touch-capable mobile/tablet reliably (avoid false positives on desktop trackpads!)
+    const isTouch = window.matchMedia('(pointer: coarse)').matches ||
+      (window.innerWidth <= 820 && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
     if (isTouch) document.body.classList.add('is-touch');
 
     // Persistence
@@ -2363,15 +2364,15 @@ export class SmashyWarszawaGame {
       };
 
       if (isBdg) {
-        drawLabel('Spichrze', 32, 43, '#ffe4b5');
-        drawLabel('Opera Nova', -96, 38, '#bdefff');
+        drawLabel('Spichrze', 32, 47, '#ffe4b5');
+        drawLabel('Opera Nova', -96, 52, '#bdefff');
         drawLabel('Wyspa Młyńska', -32, 75, '#eaffd0');
-        drawLabel('Bazylika', 110, -36, '#d9ffea');
+        drawLabel('Bazylika', 110, -54, '#d9ffea');
         drawLabel('Stary Rynek', 0, 126, '#2b241d');
         drawLabel('Fontanna Potop', -34, -30, '#eaffd0');
-        drawLabel('Rondo Jagiellonów', 74, 34, '#fff7d6');
-        drawLabel('Plac Wolności', 0, -64, '#fff7d6');
-        drawLabel('BIEDRONKA', 110, 148, '#e01b24');
+        drawLabel('Rondo Jagiellonów', 74, -8, '#fff7d6');
+        drawLabel('Plac Wolności', 0, -68, '#fff7d6');
+        drawLabel('BIEDRONKA', 110, 166, '#ffd400');
         drawLabel('BRDA', -145, 75, '#dff4ff');
         drawLabel('ul. Gdańska', 0, -104, '#dce3ec');
         drawLabel('ul. Jagiellońska', -30, 0, '#dce3ec');
