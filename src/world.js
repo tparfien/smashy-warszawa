@@ -831,7 +831,7 @@ export class WarsawWorld {
     const roofPalette = [0x8c4a3e, 0x5c666d, 0x7d4c3e, 0x4f5a61];
     const shops = [
       { text: 'ŻABECZKA', bg: '#0c7c3b', fg: '#ffd400' },
-      { text: 'PIEKARNIA', bg: '#5d3a1a', fg: '#ffe4b5' },
+      { text: 'ŻABKA', bg: '#007a33', fg: '#ffffff', border: '#9be000', awning: 0x008a3a },
       { text: 'KEBAB KING', bg: '#c0392b', fg: '#ffffff' },
       { text: 'KAWIARNIA', bg: '#3e2723', fg: '#f8d7a0' },
       { text: 'KANTOR', bg: '#154360', fg: '#f1c40f' },
@@ -914,13 +914,16 @@ export class WarsawWorld {
       const tex = createSignTexture(shop.text, shop.bg, shop.fg, {
         width: 256,
         height: 56,
+        border: shop.border,
+        borderWidth: shop.border ? 6 : 0,
         font: '900 32px system-ui, sans-serif',
       });
       const signMat = new THREE.MeshBasicMaterial({ map: tex });
+      const awningColor = shop.awning || shop.bg;
       addBox(g, 11.5, 2.1, 0.35, 0, 5.2, b.d / 2 + 0.28, signMat, { castShadow: false });
-      addBox(g, 11.8, 0.35, 1.9, 0, 3.85, b.d / 2 + 1.0, shop.bg, { castShadow: false });
+      addBox(g, 11.8, 0.35, 1.9, 0, 3.85, b.d / 2 + 1.0, awningColor, { castShadow: false });
       addBox(g, 0.35, 2.1, 11.5, b.w / 2 + 0.28, 5.2, 0, signMat, { castShadow: false });
-      addBox(g, 1.9, 0.35, 11.8, b.w / 2 + 1.0, 3.85, 0, shop.bg, { castShadow: false });
+      addBox(g, 1.9, 0.35, 11.8, b.w / 2 + 1.0, 3.85, 0, awningColor, { castShadow: false });
 
       this.scene.add(g);
       this.addAABB(b.x, b.z, b.w + 0.6, b.d + 0.6, 'building');
