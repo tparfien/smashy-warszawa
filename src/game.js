@@ -186,7 +186,7 @@ export class SmashyWarszawaGame {
 
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(44, w / h, 0.8, 700);
+    this.camera = new THREE.PerspectiveCamera(44, w / h, 2.0, 560);
     this.camera.position.set(0, 62, 130);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -598,7 +598,7 @@ export class SmashyWarszawaGame {
     const m = new THREE.Mesh(this.skidGeo, this.skidMat);
     m.rotation.x = -Math.PI / 2;
     m.rotation.z = -angle;
-    m.position.set(x, WORLD.ROAD_Y + 0.055, z);
+    m.position.set(x, 0.225, z);
     this.scene.add(m);
     this.skidMarks.push(m);
     if (this.skidMarks.length > 170) {
@@ -610,7 +610,7 @@ export class SmashyWarszawaGame {
   addScorchMark(x, z) {
     const m = new THREE.Mesh(this.scorchGeo, this.scorchMat);
     m.rotation.x = -Math.PI / 2;
-    m.position.set(x, WORLD.ROAD_Y + 0.06, z);
+    m.position.set(x, 0.23, z);
     this.scene.add(m);
     this.skidMarks.push(m);
     if (this.skidMarks.length > 180) {
@@ -1715,7 +1715,7 @@ export class SmashyWarszawaGame {
       new THREE.MeshBasicMaterial({ color: friendly ? 0xffd026 : 0xff2e2e, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
     );
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(tx, WORLD.ROAD_Y + 0.12, tz);
+    ring.position.set(tx, 0.26, tz);
     this.scene.add(ring);
 
     const mesh = new THREE.Mesh(

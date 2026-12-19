@@ -104,21 +104,21 @@ export class WarsawWorld {
       );
     }
 
-    // Plac Defilad grand open granite slab plaza
+    // Plac Defilad grand open granite slab plaza (top = 0.04)
     const plaza = new THREE.Mesh(
       new THREE.BoxGeometry(48, 0.08, 92),
       getPlazaTileMaterial(COLORS.plaza, 8, 16)
     );
-    plaza.position.set(-36, 0.02, 2);
+    plaza.position.set(-36, 0.0, 2);
     plaza.receiveShadow = true;
     this.scene.add(plaza);
 
-    // Decorative plaza granite stripes
+    // Decorative plaza granite stripes (top = 0.055)
     for (let z = -34; z <= 42; z += 12) {
-      addBox(this.scene, 44, 0.05, 1.1, -36, 0.05, z, COLORS.plazaAccent, { castShadow: false });
+      addBox(this.scene, 44, 0.03, 1.1, -36, 0.04, z, COLORS.plazaAccent, { castShadow: false });
     }
 
-    // North-South Asphalt Roads with subtle grain texture
+    // North-South Asphalt Roads — strictly separated Y layers (zero z-fighting!)
     const roadMat = getAsphaltMaterial(1, 14);
     const markMat = stdMat(COLORS.laneMark, { roughness: 0.7 });
     const railMat = stdMat(COLORS.tramTrack, { roughness: 0.4, metalness: 0.6 });
@@ -127,66 +127,69 @@ export class WarsawWorld {
       const len = r.maxZ - r.minZ;
       const cz = (r.minZ + r.maxZ) / 2;
       const road = new THREE.Mesh(new THREE.BoxGeometry(r.width, 0.08, len), roadMat);
-      road.position.set(r.x, WORLD.ROAD_Y, cz);
+      road.position.set(r.x, 0.04, cz); // top = 0.08
       road.receiveShadow = true;
       this.scene.add(road);
 
       // Dashed lane dividers
       if (r.tram) {
         // Tramway central bed + 2 pairs of steel rails
-        addBox(this.scene, 7.6, 0.09, len, r.x, WORLD.ROAD_Y + 0.01, cz, 0x52565b, { castShadow: false });
+        addBox(this.scene, 7.6, 0.08, len, r.x, 0.14, cz, 0x52565b, { castShadow: false }); // top = 0.18
         for (const offset of [-2.4, -1.0, 1.0, 2.4]) {
-          addBox(this.scene, 0.16, 0.11, len, r.x + offset, WORLD.ROAD_Y + 0.02, cz, railMat, { castShadow: false });
+          addBox(this.scene, 0.16, 0.06, len, r.x + offset, 0.18, cz, railMat, { castShadow: false }); // top = 0.21
         }
-        // Dashed lines on outer lanes
+        // Dashed lines on outer lanes (skip intersections & roundabouts)
         for (let z = r.minZ + 6; z < r.maxZ - 6; z += 10) {
-          if (Math.hypot(0, z - 60) < 33) continue;
-          addBox(this.scene, 0.35, 0.1, 4.5, r.x - 8.8, WORLD.ROAD_Y + 0.03, z, markMat, { castShadow: false });
-          addBox(this.scene, 0.35, 0.1, 4.5, r.x + 8.8, WORLD.ROAD_Y + 0.03, z, markMat, { castShadow: false });
+          if (Math.hypot(0, z - 60) < 34) continue;
+          if (ROADS_EW.some((ew) => Math.abs(z - ew.z) < ew.width * 0.95)) continue;
+          addBox(this.scene, 0.35, 0.04, 4.5, r.x - 8.8, 0.15, z, markMat, { castShadow: false }); // top = 0.17
+          addBox(this.scene, 0.35, 0.04, 4.5, r.x + 8.8, 0.15, z, markMat, { castShadow: false });
         }
       } else {
         for (let z = r.minZ + 6; z < r.maxZ - 6; z += 10) {
-          addBox(this.scene, 0.35, 0.1, 4.5, r.x, WORLD.ROAD_Y + 0.03, z, markMat, { castShadow: false });
+          if (ROADS_EW.some((ew) => Math.abs(z - ew.z) < ew.width * 0.95)) continue;
+          addBox(this.scene, 0.35, 0.04, 4.5, r.x, 0.15, z, markMat, { castShadow: false });
         }
       }
     }
 
-    // East-West Asphalt Roads
+    // East-West Asphalt Roads (top = 0.12 — cleanly +0.04 above N-S road!)
     const ewRoadMat = getAsphaltMaterial(14, 1);
     for (const r of ROADS_EW) {
       const len = r.maxX - r.minX;
       const cx = (r.minX + r.maxX) / 2;
       const road = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, r.width), ewRoadMat);
-      road.position.set(cx, WORLD.ROAD_Y + 0.005, r.z);
+      road.position.set(cx, 0.08, r.z); // top = 0.12
       road.receiveShadow = true;
       this.scene.add(road);
 
       if (r.tram) {
-        addBox(this.scene, Math.min(len, 415), 0.09, 7.6, -12, WORLD.ROAD_Y + 0.015, r.z, 0x52565b, { castShadow: false });
+        addBox(this.scene, Math.min(len, 415), 0.08, 7.6, -12, 0.14, r.z, 0x52565b, { castShadow: false }); // top = 0.18
         for (const offset of [-2.4, -1.0, 1.0, 2.4]) {
-          addBox(this.scene, Math.min(len, 415), 0.11, 0.16, -12, WORLD.ROAD_Y + 0.025, r.z + offset, railMat, { castShadow: false });
+          addBox(this.scene, Math.min(len, 415), 0.06, 0.16, -12, 0.18, r.z + offset, railMat, { castShadow: false }); // top = 0.21
         }
         for (let x = r.minX + 6; x < r.maxX - 6; x += 10) {
-          if (Math.hypot(x - 0, 0) < 33 || Math.hypot(x - 135, 0) < 27) continue;
-          addBox(this.scene, 4.5, 0.1, 0.35, x, WORLD.ROAD_Y + 0.03, r.z - 8.8, markMat, { castShadow: false });
-          addBox(this.scene, 4.5, 0.1, 0.35, x, WORLD.ROAD_Y + 0.03, r.z + 8.8, markMat, { castShadow: false });
+          if (Math.hypot(x - 0, 0) < 34 || Math.hypot(x - 135, 0) < 28) continue;
+          if (ROADS_NS.some((ns) => Math.abs(x - ns.x) < ns.width * 0.95)) continue;
+          addBox(this.scene, 4.5, 0.04, 0.35, x, 0.15, r.z - 8.8, markMat, { castShadow: false });
+          addBox(this.scene, 4.5, 0.04, 0.35, x, 0.15, r.z + 8.8, markMat, { castShadow: false });
         }
       } else {
         for (let x = r.minX + 6; x < r.maxX - 6; x += 10) {
-          addBox(this.scene, 4.5, 0.1, 0.35, x, WORLD.ROAD_Y + 0.03, r.z, markMat, { castShadow: false });
+          if (ROADS_NS.some((ns) => Math.abs(x - ns.x) < ns.width * 0.95)) continue;
+          addBox(this.scene, 4.5, 0.04, 0.35, x, 0.15, r.z, markMat, { castShadow: false });
         }
       }
     }
 
-    // Zebra crosswalks around major intersections
+    // Zebra crosswalks cleanly above road asphalt (top = 0.175)
     for (const ns of ROADS_NS) {
       for (const ew of ROADS_EW) {
-        // Skip inside roundabout centers
         if ((ns.x === 0 && ew.z === 60) || (ns.x === 135 && ew.z === 60)) continue;
         const stripeOffsets = [-ew.width / 2 + 2.2, ew.width / 2 - 2.2];
         for (const so of stripeOffsets) {
           for (let sx = -ns.width / 2 + 2; sx <= ns.width / 2 - 2; sx += 2.6) {
-            addBox(this.scene, 1.2, 0.11, 3.0, ns.x + sx, WORLD.ROAD_Y + 0.03, ew.z + so * 1.45, markMat, { castShadow: false });
+            addBox(this.scene, 1.2, 0.04, 3.0, ns.x + sx, 0.155, ew.z + so * 1.45, markMat, { castShadow: false });
           }
         }
       }
@@ -228,11 +231,11 @@ export class WarsawWorld {
     addBox(this.scene, 6, 0.4, 65, WORLD.RIVER_START_X - 1.5, -1.1, -20, COLORS.sand, { castShadow: false });
     addBox(this.scene, 6, 0.4, 60, WORLD.RIVER_START_X - 1.5, -1.1, 160, COLORS.sand, { castShadow: false });
 
-    // Most Poniatowskiego bridge crossing the Wisła at Z = 60
+    // Most Poniatowskiego bridge crossing the Wisła at Z = 60 (strictly separated above E-W road top 0.12)
     const bLen = BRIDGE.maxX - BRIDGE.minX + 10;
     const bCX = (BRIDGE.minX + BRIDGE.maxX) / 2;
     addBox(this.scene, bLen, 1.4, BRIDGE.width + 2, bCX, -0.68, BRIDGE.z, 0xb8a992);
-    addBox(this.scene, bLen, 0.12, BRIDGE.width - 2, bCX, WORLD.ROAD_Y + 0.04, BRIDGE.z, COLORS.asphalt, { castShadow: false });
+    addBox(this.scene, bLen, 0.08, BRIDGE.width - 2, bCX, 0.10, BRIDGE.z, COLORS.asphalt, { castShadow: false }); // top = 0.14
 
     // Bridge iconic stone railings + viaduct turrets
     for (const side of [-1, 1]) {
@@ -259,25 +262,25 @@ export class WarsawWorld {
 
   buildRoundabouts() {
     for (const rb of ROUNDABOUTS) {
-      // Wide circular asphalt ring
+      // Wide circular asphalt ring (top = 0.14 — cleanly above E-W road 0.12)
       const roadRing = new THREE.Mesh(
-        new THREE.CylinderGeometry(rb.outerRadius, rb.outerRadius, 0.1, 32),
+        new THREE.CylinderGeometry(rb.outerRadius, rb.outerRadius, 0.08, 32),
         stdMat(COLORS.asphalt, { roughness: 0.88 })
       );
-      roadRing.position.set(rb.x, WORLD.ROAD_Y + 0.01, rb.z);
+      roadRing.position.set(rb.x, 0.10, rb.z);
       roadRing.receiveShadow = true;
       this.scene.add(roadRing);
 
-      // Dashed white circle lane line
+      // Dashed white circle lane line (top = 0.175)
       const midR = (rb.outerRadius + rb.innerRadius) / 2;
       const segs = 20;
       for (let i = 0; i < segs; i++) {
         const a = (i / segs) * Math.PI * 2;
         const m = new THREE.Mesh(
-          new THREE.BoxGeometry(0.35, 0.11, 3.2),
+          new THREE.BoxGeometry(0.35, 0.04, 3.2),
           stdMat(COLORS.laneMark, { roughness: 0.7 })
         );
-        m.position.set(rb.x + Math.sin(a) * midR, WORLD.ROAD_Y + 0.04, rb.z + Math.cos(a) * midR);
+        m.position.set(rb.x + Math.sin(a) * midR, 0.155, rb.z + Math.cos(a) * midR);
         m.rotation.y = a + Math.PI / 2;
         this.scene.add(m);
       }
@@ -285,44 +288,44 @@ export class WarsawWorld {
       // Inner curb island (flat & sleek so tramways cross smoothly at street level)
       const isDmow = rb.id === 'dmowskiego';
       const curb = new THREE.Mesh(
-        new THREE.CylinderGeometry(rb.innerRadius, rb.innerRadius + 0.4, isDmow ? 0.14 : 0.45, 24),
+        new THREE.CylinderGeometry(rb.innerRadius, rb.innerRadius + 0.4, isDmow ? 0.08 : 0.45, 24),
         stdMat(COLORS.curb, { roughness: 0.85 })
       );
-      curb.position.set(rb.x, isDmow ? 0.03 : 0.22, rb.z);
+      curb.position.set(rb.x, isDmow ? 0.12 : 0.22, rb.z); // dmow top = 0.16
       curb.receiveShadow = true;
       this.scene.add(curb);
 
       const grass = new THREE.Mesh(
-        new THREE.CylinderGeometry(rb.innerRadius - 0.9, rb.innerRadius - 0.9, isDmow ? 0.16 : 0.5, 24),
+        new THREE.CylinderGeometry(rb.innerRadius - 0.9, rb.innerRadius - 0.9, isDmow ? 0.08 : 0.5, 24),
         stdMat(COLORS.grass, { roughness: 0.9 })
       );
-      grass.position.set(rb.x, isDmow ? 0.04 : 0.25, rb.z);
+      grass.position.set(rb.x, isDmow ? 0.135 : 0.25, rb.z); // dmow top = 0.175
       grass.receiveShadow = true;
       this.scene.add(grass);
 
       if (isDmow) {
         // Rondo Dmowskiego central red-white flowerbed flush with tramway crossroads
         const flowers = new THREE.Mesh(
-          new THREE.CylinderGeometry(6.8, 6.8, 0.18, 16),
+          new THREE.CylinderGeometry(6.8, 6.8, 0.08, 16),
           stdMat(0xd42b2b, { roughness: 0.8 })
         );
-        flowers.position.set(rb.x, 0.04, rb.z);
+        flowers.position.set(rb.x, 0.145, rb.z); // top = 0.185
         this.scene.add(flowers);
         const whiteRing = new THREE.Mesh(
-          new THREE.CylinderGeometry(4.2, 4.2, 0.2, 16),
+          new THREE.CylinderGeometry(4.2, 4.2, 0.08, 16),
           stdMat(0xf5f5f5, { roughness: 0.8 })
         );
-        whiteRing.position.set(rb.x, 0.05, rb.z);
+        whiteRing.position.set(rb.x, 0.155, rb.z); // top = 0.195
         this.scene.add(whiteRing);
 
         // Continuous flush tram bed & gleaming steel rails straight across Rondo Dmowskiego!
         const railMat = stdMat(COLORS.tramTrack, { roughness: 0.4, metalness: 0.65 });
         const crossLen = rb.outerRadius * 2;
-        addBox(this.scene, 7.6, 0.12, crossLen, rb.x, 0.075, rb.z, 0x52565b, { castShadow: false });
-        addBox(this.scene, crossLen, 0.12, 7.6, rb.x, 0.075, rb.z, 0x52565b, { castShadow: false });
+        addBox(this.scene, 7.6, 0.08, crossLen, rb.x, 0.155, rb.z, 0x52565b, { castShadow: false }); // top = 0.195
+        addBox(this.scene, crossLen, 0.08, 7.6, rb.x, 0.155, rb.z, 0x52565b, { castShadow: false });
         for (const off of [-2.4, -1.0, 1.0, 2.4]) {
-          addBox(this.scene, 0.18, 0.15, crossLen, rb.x + off, 0.08, rb.z, railMat, { castShadow: false });
-          addBox(this.scene, crossLen, 0.15, 0.18, rb.x, 0.08, rb.z + off, railMat, { castShadow: false });
+          addBox(this.scene, 0.18, 0.06, crossLen, rb.x + off, 0.19, rb.z, railMat, { castShadow: false }); // top = 0.22
+          addBox(this.scene, crossLen, 0.06, 0.18, rb.x, 0.19, rb.z + off, railMat, { castShadow: false });
         }
 
         // Keep center obstacle gentle so trams & cars glide smoothly around Rondo Dmowskiego

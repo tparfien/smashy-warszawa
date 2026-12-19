@@ -79,7 +79,7 @@ export class BydgoszczWorld {
     south.receiveShadow = true;
     this.root.add(south);
 
-    // Asphalt avenues
+    // Strictly separated Y layers (zero z-fighting anywhere!)
     const nsMat = getAsphaltMaterial(1, 14);
     const ewMat = getAsphaltMaterial(14, 1);
     const markMat = stdMat(COLORS.laneMark, { roughness: 0.7 });
@@ -89,18 +89,21 @@ export class BydgoszczWorld {
       const len = r.maxZ - r.minZ;
       const cz = (r.minZ + r.maxZ) / 2;
       const road = new THREE.Mesh(new THREE.BoxGeometry(r.width, 0.08, len), nsMat);
-      road.position.set(r.x, WORLD.ROAD_Y, cz);
+      road.position.set(r.x, 0.04, cz); // top = 0.08
       road.receiveShadow = true;
       this.root.add(road);
 
       if (r.tram) {
-        addBox(this.root, 7.2, 0.09, len, r.x, WORLD.ROAD_Y + 0.01, cz, 0x52565b, { castShadow: false });
+        addBox(this.root, 7.2, 0.08, len, r.x, 0.14, cz, 0x52565b, { castShadow: false }); // top = 0.18
         for (const off of [-2.3, -1.0, 1.0, 2.3]) {
-          addBox(this.root, 0.16, 0.11, len, r.x + off, WORLD.ROAD_Y + 0.02, cz, railMat, { castShadow: false });
+          addBox(this.root, 0.16, 0.06, len, r.x + off, 0.18, cz, railMat, { castShadow: false }); // top = 0.21
         }
       } else {
         for (let z = r.minZ + 6; z < r.maxZ - 6; z += 10) {
-          addBox(this.root, 0.34, 0.1, 4.4, r.x, WORLD.ROAD_Y + 0.03, z, markMat, { castShadow: false });
+          // Skip dashed lines inside intersections & crosswalks!
+          const inIntersection = BYDGOSZCZ_ROADS_EW.some((ew) => Math.abs(z - ew.z) < ew.width * 0.95);
+          if (inIntersection) continue;
+          addBox(this.root, 0.34, 0.04, 4.4, r.x, 0.15, z, markMat, { castShadow: false }); // top = 0.17
         }
       }
     }
@@ -109,29 +112,31 @@ export class BydgoszczWorld {
       const len = r.maxX - r.minX;
       const cx = (r.minX + r.maxX) / 2;
       const road = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, r.width), ewMat);
-      road.position.set(cx, WORLD.ROAD_Y + 0.005, r.z);
+      road.position.set(cx, 0.08, r.z); // top = 0.12 (cleanly +0.04 above N-S road!)
       road.receiveShadow = true;
       this.root.add(road);
 
       if (r.tram) {
-        addBox(this.root, len, 0.09, 7.2, cx, WORLD.ROAD_Y + 0.015, r.z, 0x52565b, { castShadow: false });
+        addBox(this.root, len, 0.08, 7.2, cx, 0.14, r.z, 0x52565b, { castShadow: false }); // top = 0.18
         for (const off of [-2.3, -1.0, 1.0, 2.3]) {
-          addBox(this.root, len, 0.11, 0.16, cx, WORLD.ROAD_Y + 0.025, r.z + off, railMat, { castShadow: false });
+          addBox(this.root, len, 0.06, 0.16, cx, 0.18, r.z + off, railMat, { castShadow: false }); // top = 0.21
         }
       } else {
         for (let x = r.minX + 6; x < r.maxX - 6; x += 10) {
-          addBox(this.root, 4.4, 0.1, 0.34, x, WORLD.ROAD_Y + 0.03, r.z, markMat, { castShadow: false });
+          const inIntersection = BYDGOSZCZ_ROADS_NS.some((ns) => Math.abs(x - ns.x) < ns.width * 0.95);
+          if (inIntersection) continue;
+          addBox(this.root, 4.4, 0.04, 0.34, x, 0.15, r.z, markMat, { castShadow: false }); // top = 0.17
         }
       }
     }
 
-    // Zebra crosswalks around major intersections
+    // Zebra crosswalks cleanly above road asphalt (top = 0.175)
     for (const ns of BYDGOSZCZ_ROADS_NS) {
       for (const ew of BYDGOSZCZ_ROADS_EW) {
         if (ns.x === 74 && ew.z === 14) continue;
         for (let sx = -ns.width / 2 + 2; sx <= ns.width / 2 - 2; sx += 2.6) {
-          addBox(this.root, 1.15, 0.11, 2.6, ns.x + sx, WORLD.ROAD_Y + 0.03, ew.z + ew.width * 0.72, markMat, { castShadow: false });
-          addBox(this.root, 1.15, 0.11, 2.6, ns.x + sx, WORLD.ROAD_Y + 0.03, ew.z - ew.width * 0.72, markMat, { castShadow: false });
+          addBox(this.root, 1.15, 0.04, 2.6, ns.x + sx, 0.155, ew.z + ew.width * 0.72, markMat, { castShadow: false });
+          addBox(this.root, 1.15, 0.04, 2.6, ns.x + sx, 0.155, ew.z - ew.width * 0.72, markMat, { castShadow: false });
         }
       }
     }
@@ -163,10 +168,10 @@ export class BydgoszczWorld {
     addBox(this.root, 500, 0.55, 5, 0, -0.2, r.minZ - 2.5, 0xd4cbb8, { castShadow: false });
     addBox(this.root, 500, 0.55, 5, 0, -0.2, r.maxZ + 2.5, 0xd4cbb8, { castShadow: false });
 
-    // 3 drivable bridges across Brda
+    // 3 drivable bridges across Brda (strictly separated above E-W road top 0.12)
     for (const br of r.bridges) {
       addBox(this.root, br.width + 2, 1.3, riverD + 4, br.x, -0.62, riverCZ, 0xb8a992);
-      addBox(this.root, br.width - 1, 0.12, riverD + 4, br.x, WORLD.ROAD_Y + 0.04, riverCZ, COLORS.asphalt, { castShadow: false });
+      addBox(this.root, br.width - 1, 0.08, riverD + 4, br.x, 0.10, riverCZ, COLORS.asphalt, { castShadow: false }); // top = 0.14
       for (const side of [-1, 1]) {
         const rx = br.x + side * (br.width / 2 + 0.6);
         addBox(this.root, 1.1, 1.35, riverD + 4, rx, 0.68, riverCZ, 0xd8cab2);
@@ -205,25 +210,25 @@ export class BydgoszczWorld {
   buildRoundabouts() {
     for (const rb of BYDGOSZCZ_ROUNDABOUTS) {
       const roadRing = new THREE.Mesh(
-        new THREE.CylinderGeometry(rb.outerRadius, rb.outerRadius, 0.1, 32),
+        new THREE.CylinderGeometry(rb.outerRadius, rb.outerRadius, 0.08, 32),
         stdMat(COLORS.asphalt, { roughness: 0.88 })
       );
-      roadRing.position.set(rb.x, WORLD.ROAD_Y + 0.01, rb.z);
+      roadRing.position.set(rb.x, 0.10, rb.z); // top = 0.14
       roadRing.receiveShadow = true;
       this.root.add(roadRing);
 
       const curb = new THREE.Mesh(
-        new THREE.CylinderGeometry(rb.innerRadius, rb.innerRadius + 0.3, 0.2, 24),
+        new THREE.CylinderGeometry(rb.innerRadius, rb.innerRadius + 0.3, 0.08, 24),
         stdMat(COLORS.curb)
       );
-      curb.position.set(rb.x, 0.08, rb.z);
+      curb.position.set(rb.x, 0.12, rb.z); // top = 0.16
       this.root.add(curb);
 
       const grass = new THREE.Mesh(
-        new THREE.CylinderGeometry(rb.innerRadius - 0.8, rb.innerRadius - 0.8, 0.24, 24),
+        new THREE.CylinderGeometry(rb.innerRadius - 0.8, rb.innerRadius - 0.8, 0.08, 24),
         stdMat(COLORS.grass)
       );
-      grass.position.set(rb.x, 0.1, rb.z);
+      grass.position.set(rb.x, 0.135, rb.z); // top = 0.175
       this.root.add(grass);
 
       if (rb.id === 'wolnosci') {
@@ -235,11 +240,11 @@ export class BydgoszczWorld {
         // Rondo Jagiellonów flush tram crossing
         const railMat = stdMat(COLORS.tramTrack, { roughness: 0.4, metalness: 0.65 });
         const crossLen = rb.outerRadius * 2;
-        addBox(this.root, 7.2, 0.12, crossLen, rb.x, 0.075, rb.z, 0x52565b, { castShadow: false });
-        addBox(this.root, crossLen, 0.12, 7.2, rb.x, 0.075, rb.z, 0x52565b, { castShadow: false });
+        addBox(this.root, 7.2, 0.08, crossLen, rb.x, 0.15, rb.z, 0x52565b, { castShadow: false }); // top = 0.19
+        addBox(this.root, crossLen, 0.08, 7.2, rb.x, 0.15, rb.z, 0x52565b, { castShadow: false });
         for (const off of [-2.3, -1.0, 1.0, 2.3]) {
-          addBox(this.root, 0.16, 0.15, crossLen, rb.x + off, 0.08, rb.z, railMat, { castShadow: false });
-          addBox(this.root, crossLen, 0.15, 0.16, rb.x, 0.08, rb.z + off, railMat, { castShadow: false });
+          addBox(this.root, 0.16, 0.06, crossLen, rb.x + off, 0.185, rb.z, railMat, { castShadow: false }); // top = 0.215
+          addBox(this.root, crossLen, 0.06, 0.16, rb.x, 0.185, rb.z + off, railMat, { castShadow: false });
         }
         this.addCircleCollider(rb.x, rb.z, 4.8, 'roundabout');
       }
@@ -403,12 +408,12 @@ export class BydgoszczWorld {
   }
 
   buildStaryRynekAndKatedra() {
-    // Open cobblestone Stary Rynek square for epic drifts!
+    // Open cobblestone Stary Rynek square cleanly below N-S/E-W road layers (top = 0.04)
     const rynek = new THREE.Mesh(
       new THREE.BoxGeometry(58, 0.08, 42),
       getPlazaTileMaterial(0xd5ccba, 10, 8)
     );
-    rynek.position.set(0, 0.02, 126);
+    rynek.position.set(0, 0.0, 126);
     rynek.receiveShadow = true;
     this.root.add(rynek);
 
