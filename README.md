@@ -57,3 +57,14 @@ cd smashy_warszawa
 python3 -m http.server 8090
 ```
 Następnie otwórz w przeglądarce: `http://localhost:8090/`
+
+## Natywna aplikacja na iPhone'a (Capacitor 9 / SPM)
+Projekt jest spakowany w natywną aplikację iOS (`ios/App/App.xcodeproj`) z pluginami **Haptics** (`Taptic Engine`), **Preferences** (`UserDefaults`), **StatusBar** i **App** (auto-pauza przy wyjściu / połączeniu telefonicznym):
+```bash
+cd smashy_warszawa
+npm run sync:ios   # kopiuje aktualny kod do www/ i synchronizuje Xcode
+npm run open:ios   # otwiera projekt w Xcode
+```
+W Xcode wybierz swój **Team** w `App → Signing & Capabilities`:
+- **Bezpośrednio na iPhone**: podłącz telefon kablem i kliknij **Run (▶)**
+- **Dla syna zdalnie (TestFlight)**: `Product → Archive → Distribute App → TestFlight & App Store` (Bundle ID: `pl.tparfien.smashywarszawa`)

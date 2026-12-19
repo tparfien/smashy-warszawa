@@ -29,6 +29,13 @@ import {
 } from './models.js';
 import { WarsawWorld } from './world.js';
 import { BydgoszczWorld } from './bydgoszcz.js';
+import {
+  haptic,
+  getSafePixelRatio,
+  initNativeShell,
+  loadNativeSave,
+  saveNativeValue,
+} from './native.js';
 
 const SAVE_KEY = 'smashy_warszawa_save_v1';
 
@@ -119,6 +126,21 @@ export class SmashyWarszawaGame {
     this.renderGarageUI();
     this.updateHUD();
 
+    // Native iOS lifecycle (auto-pause on app switch / phone call) & UserDefaults sync
+    initNativeShell({
+      onBackground: () => {
+        if (this.state === 'playing') {
+          this.state = 'paused';
+          this.updateOverlays();
+        }
+        this.sound.updateContinuous(0.016, { active: false });
+      },
+      onResume: () => {
+        this.lastFrame = performance.now();
+      },
+    });
+    this.hydrateNativeSave();
+
     this.lastFrame = performance.now();
     this.loop = this.loop.bind(this);
     requestAnimationFrame(this.loop);
@@ -173,8 +195,32 @@ export class SmashyWarszawaGame {
   }
 
   persistSave() {
+    const json = JSON.stringify(this.save);
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.save));
+      localStorage.setItem(SAVE_KEY, json);
+    } catch {
+      // ignore
+    }
+    saveNativeValue(SAVE_KEY, json);
+  }
+
+  async hydrateNativeSave() {
+    const raw = await loadNativeSave(SAVE_KEY);
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw);
+      if ((parsed.bestScore || 0) > this.save.bestScore || (parsed.totalCoins || 0) > this.save.totalCoins) {
+        this.save = {
+          bestScore: Math.max(this.save.bestScore, parsed.bestScore || 0),
+          totalCoins: Math.max(this.save.totalCoins, parsed.totalCoins || 0),
+          unlocked: Array.from(new Set([...this.save.unlocked, ...(Array.isArray(parsed.unlocked) ? parsed.unlocked : [])])),
+          selectedVehicleId: parsed.selectedVehicleId || this.save.selectedVehicleId,
+          cityId: parsed.cityId === 'bydgoszcz' ? 'bydgoszcz' : this.save.cityId,
+          upgrades: { ...(parsed.upgrades || {}), ...(this.save.upgrades || {}) },
+        };
+        this.renderGarageUI();
+        this.updateHUD();
+      }
     } catch {
       // ignore
     }
@@ -192,7 +238,7 @@ export class SmashyWarszawaGame {
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(getSafePixelRatio());
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.container.appendChild(this.renderer.domElement);
@@ -703,13 +749,17 @@ export class SmashyWarszawaGame {
 
     if (reason === 'ROZBITY!') {
       this.sound.playExplosion();
+      haptic('heavy');
       this.spawnParticles(this.player.x, 1.5, this.player.z, 0xff6b1a, 26, 22, 0.85, 0.9);
       this.spawnParticles(this.player.x, 1.2, this.player.z, 0x222222, 16, 15, 0.9, 1.0);
       this.addScorchMark(this.player.x, this.player.z);
     } else if (reason === 'ZATOPIONY!') {
       this.sound.playSplash();
+      haptic('warning');
       this.spawnParticles(this.player.x, 0.2, this.player.z, 0x7fd4ff, 28, 18, 0.8, 0.85);
       this.spawnParticles(this.player.x, 0.6, this.player.z, 0xffffff, 16, 14, 0.7, 0.75);
+    } else {
+      haptic('warning');
     }
 
     // Save best & coins (with fair score bonus payout so players can upgrade & unlock Tank/Plane!)
@@ -1027,6 +1077,7 @@ export class SmashyWarszawaGame {
     const tz = p.z + Math.cos(p.angle) * 34;
     this.fireTankShell(p.x + Math.sin(p.angle) * 4.5, p.z + Math.cos(p.angle) * 4.5, tx, tz, true);
     this.sound.playExplosion();
+    haptic('heavy');
     this.shakeAmount = Math.max(this.shakeAmount, 0.7);
   }
 
@@ -1039,6 +1090,7 @@ export class SmashyWarszawaGame {
     this.player.turboActive = this.player.spec.turboDuration || 2.6;
     this.player.turbo = Math.max(0, this.player.turbo - 45);
     this.sound.playPowerup('turbo');
+    haptic('success');
     this.showBanner('TURBO!', '#ff6b1a');
   }
 
@@ -1134,6 +1186,7 @@ export class SmashyWarszawaGame {
       this.unlockedZone = next.id;
       this.world.setUnlockedZone(next.id);
       this.sound.playPowerup('turbo');
+      haptic('success');
       this.showBanner(`🚧 OTWARTO: ${next.name}`, '#2ecc71');
       // Dust puff celebration on each newly opened gate
       for (const zg of this.world.zoneGates) {
@@ -1386,6 +1439,7 @@ export class SmashyWarszawaGame {
         this.addScore(prop.kind === 'bus_stop' || prop.kind === 'kiosk' ? 45 : 20, true);
         this.wantedHeat += prop.kind === 'bus_stop' || prop.kind === 'kiosk' ? 0.8 : 0.25;
         this.sound.playPropSmash();
+        haptic('light');
         this.shakeAmount = Math.max(this.shakeAmount, 0.35);
       }
     }
@@ -1652,6 +1706,7 @@ export class SmashyWarszawaGame {
         e.vz -= nz * impulse * (pMass / totalMass) * 1.15;
 
         this.sound.playImpact(relSpd / 32);
+        haptic(relSpd > 26 ? 'heavy' : 'medium');
         this.shakeAmount = Math.max(this.shakeAmount, Math.min(1.1, relSpd / 30));
         this.spawnParticles((p.x + e.x) / 2, 1.0, (p.z + e.z) / 2, 0xffe066, 7, 13, 0.35, 0.35);
 
@@ -1695,6 +1750,7 @@ export class SmashyWarszawaGame {
     this.hitstopTimer = 0.04;
     this.shakeAmount = 1.4;
     this.sound.playExplosion();
+    haptic('heavy');
     this.addScore(e.type === 'tank' ? 800 : e.type === 'swat' ? 400 : 250, true);
     this.wantedHeat += e.type === 'tank' ? 20 : e.type === 'swat' ? 12 : 7;
     this.player.turbo = Math.min(100, this.player.turbo + 22);
@@ -1957,10 +2013,12 @@ export class SmashyWarszawaGame {
           this.runCoins += 5;
           this.addScore(50, false);
           this.sound.playCoin();
+          haptic('light');
           this.spawnParticles(pk.x, 1.4, pk.z, COLORS.coinGold, 6, 8, 0.3, 0.4);
         } else if (pk.kind === 'repair') {
           p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.45);
           this.sound.playPowerup('repair');
+          haptic('success');
           this.spawnParticles(pk.x, 1.4, pk.z, COLORS.wrenchGreen, 10, 10, 0.4, 0.5);
           this.showBanner('NAPRAWA +45% HP!', '#2ecc71');
         } else if (pk.kind === 'turbo') {

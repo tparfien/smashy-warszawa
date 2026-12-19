@@ -3,6 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Smashy WAW" />
+  <meta name="theme-color" content="#141a24" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/icon-180.png" />
   <title>Smashy Warszawa — Pościg w Centrum</title>
   <style>
     :root {
@@ -61,7 +67,7 @@
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      padding: 28px 20px 24px;
+      padding: max(28px, calc(env(safe-area-inset-top) + 12px)) max(20px, env(safe-area-inset-right)) max(24px, calc(env(safe-area-inset-bottom) + 10px)) max(20px, env(safe-area-inset-left));
       pointer-events: none;
     }
 
@@ -201,6 +207,8 @@
       border-radius: 999px;
       padding: 3px 10px;
       font-weight: 900;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .vehicle-list {
@@ -268,11 +276,19 @@
     .up-title {
       font-size: 11px;
       font-weight: 800;
+      white-space: nowrap;
     }
 
     .up-title small {
       color: #cbd5e1;
       font-weight: 700;
+    }
+
+    @media (max-width: 480px) {
+      .up-title { font-size: 9.5px; }
+      .up-btn { padding: 6px 4px; }
+      .badge-row { font-size: 10px; padding: 5px 11px; gap: 6px; }
+      .garage-header { font-size: 10.5px; gap: 8px; }
     }
 
     .up-pips {
@@ -406,7 +422,7 @@
       inset: 0;
       z-index: 10;
       pointer-events: none;
-      padding: 16px;
+      padding: max(16px, calc(env(safe-area-inset-top) + 6px)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
     }
 
     .hud-top {
@@ -759,9 +775,9 @@
     body.is-touch .touch-controls { display: flex; }
     body.is-touch .controls-hint { display: none; }
     body.is-touch .hud-bottom {
-      top: 90px;
+      top: calc(env(safe-area-inset-top) + 84px);
       bottom: auto;
-      left: 14px;
+      left: max(12px, env(safe-area-inset-left));
       right: auto;
     }
     body.is-touch #minimap {
@@ -773,16 +789,16 @@
       .touch-controls { display: flex; }
       .controls-hint { display: none; }
       .hud-bottom {
-        top: 90px;
+        top: calc(env(safe-area-inset-top) + 84px);
         bottom: auto;
-        left: 12px;
+        left: max(12px, env(safe-area-inset-left));
         right: auto;
       }
       #minimap {
         width: 112px;
         height: 89px;
       }
-      #hud { padding: 10px; }
+      #hud { padding: max(10px, calc(env(safe-area-inset-top) + 4px)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
       .hud-top { gap: 6px; }
       .hud-card { padding: 7px 9px; border-radius: 12px; }
       .bars-card { width: 120px; }

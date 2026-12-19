@@ -1,0 +1,23 @@
+{
+  "name": "smashy-warszawa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Arcade 3D police chase game set in Centrum Warszawy and Centrum Bydgoszczy (Web + iOS Capacitor)",
+  "scripts": {
+    "build:www": "rm -rf www && mkdir -p www && cp index.html manifest.json www/ && cp -R src libs www/ && ([ -d icons ] && cp -R icons www/ || true)",
+    "sync:ios": "npm run build:www && npx cap sync ios",
+    "open:ios": "npx cap open ios",
+    "serve": "python3 -m http.server 8090 --bind 127.0.0.1"
+  },
+  "dependencies": {
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/preferences": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

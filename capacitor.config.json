@@ -1,0 +1,17 @@
+{
+  "appId": "pl.tparfien.smashywarszawa",
+  "appName": "Smashy Warszawa",
+  "webDir": "www",
+  "backgroundColor": "#87ceff",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "preferredContentMode": "mobile"
+  },
+  "plugins": {
+    "StatusBar": {
+      "style": "DARK",
+      "overlaysWebView": true
+    }
+  }
+}
