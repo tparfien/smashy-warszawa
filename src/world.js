@@ -22,6 +22,7 @@ export class WarsawWorld {
     this.waterMeshes = [];
     this.beaconMesh = null;
     this.workBeacons = [];
+    this.zoneGates = []; // Dynamic unlockable street roadworks gates!
     this.fountainDrops = [];
 
     this.buildGroundAndRoads();
@@ -39,6 +40,7 @@ export class WarsawWorld {
     this.buildBiedronka();
     this.buildMDMSouth();
     this.buildPerimeterAndBackdrop();
+    this.buildZoneGates();
     this.buildStreetProps();
   }
 
@@ -1134,6 +1136,83 @@ export class WarsawWorld {
     }
 
     this.scene.add(g);
+    return g;
+  }
+
+  buildZoneGates() {
+    // Dynamic roadworks gates separating districts — open smoothly as player progresses!
+    const defs = [
+      // Zone 2 (20s / 350 pkt): Nowy Świat, Palma & Biedronka!
+      { zone: 2, cx: 86, cz: -92, width: 22, rotY: -Math.PI / 2, label: 'ETAP 2 • WKRÓTCE' },
+      { zone: 2, cx: 86, cz: 60, width: 30, rotY: -Math.PI / 2, label: 'ETAP 2 • BIEDRONKA' },
+      { zone: 2, cx: 86, cz: 140, width: 22, rotY: -Math.PI / 2, label: 'ETAP 2 • WKRÓTCE' },
+
+      // Zone 3 (45s / 950 pkt): Wola & Wieżowce (Al. Jana Pawła II)
+      { zone: 3, cx: -100, cz: -92, width: 22, rotY: Math.PI / 2, label: 'ETAP 3 • WOLA' },
+      { zone: 3, cx: -100, cz: 60, width: 30, rotY: Math.PI / 2, label: 'ETAP 3 • WOLA' },
+      { zone: 3, cx: -100, cz: 140, width: 22, rotY: Math.PI / 2, label: 'ETAP 3 • WOLA' },
+
+      // Zone 4 (75s / 1800 pkt): Bulwary Wiślane & Most Poniatowskiego!
+      { zone: 4, cx: 152, cz: -92, width: 22, rotY: -Math.PI / 2, label: 'ETAP 4 • WISŁA' },
+      { zone: 4, cx: 152, cz: 60, width: 30, rotY: -Math.PI / 2, label: 'ETAP 4 • MOST' },
+      { zone: 4, cx: 152, cz: 140, width: 22, rotY: -Math.PI / 2, label: 'ETAP 4 • WISŁA' },
+
+      // Zone 5 (105s / 3000 pkt): Grzybowska (North) & Trasa Łazienkowska (South)
+      { zone: 5, cx: 0, cz: -104, width: 30, rotY: 0, label: 'ETAP 5 • GRZYBOWSKA' },
+      { zone: 5, cx: -66, cz: -104, width: 18, rotY: 0, label: 'ETAP 5' },
+      { zone: 5, cx: 74, cz: -104, width: 18, rotY: 0, label: 'ETAP 5' },
+      { zone: 5, cx: 135, cz: -104, width: 22, rotY: 0, label: 'ETAP 5' },
+      { zone: 5, cx: -115, cz: -104, width: 26, rotY: 0, label: 'ETAP 5' },
+      { zone: 5, cx: 0, cz: 154, width: 30, rotY: Math.PI, label: 'ETAP 5 • ŁAZIENKOWSKA' },
+      { zone: 5, cx: -66, cz: 154, width: 18, rotY: Math.PI, label: 'ETAP 5' },
+      { zone: 5, cx: 74, cz: 154, width: 18, rotY: Math.PI, label: 'ETAP 5' },
+      { zone: 5, cx: 135, cz: 154, width: 22, rotY: Math.PI, label: 'ETAP 5' },
+      { zone: 5, cx: -115, cz: 154, width: 26, rotY: Math.PI, label: 'ETAP 5' },
+    ];
+
+    for (const d of defs) {
+      const group = this.buildRoadworksGate(d.cx, d.cz, d.width, d.rotY, d.label, false);
+      const isNS = Math.abs(Math.sin(d.rotY)) > 0.5;
+      const cw = isNS ? 3.2 : d.width;
+      const cd = isNS ? d.width : 3.2;
+      const collider = {
+        minX: d.cx - cw / 2,
+        maxX: d.cx + cw / 2,
+        minZ: d.cz - cd / 2,
+        maxZ: d.cz + cd / 2,
+        kind: 'zone_gate',
+        active: true,
+      };
+      this.colliders.push(collider);
+      this.zoneGates.push({
+        zone: d.zone,
+        cx: d.cx,
+        cz: d.cz,
+        group,
+        collider,
+        open: false,
+        anim: 0,
+      });
+    }
+  }
+
+  setUnlockedZone(zoneId) {
+    for (const zg of this.zoneGates) {
+      if (zg.zone <= zoneId && !zg.open) {
+        zg.open = true;
+        zg.collider.active = false;
+      }
+    }
+  }
+
+  resetZoneGates() {
+    for (const zg of this.zoneGates) {
+      zg.open = false;
+      zg.anim = 0;
+      zg.collider.active = true;
+      zg.group.visible = true;
+      zg.group.position.y = 0;
+    }
   }
 
   buildPerimeterAndBackdrop() {
@@ -1309,6 +1388,15 @@ export class WarsawWorld {
     for (const wb of this.workBeacons) {
       const on = Math.sin(time * 5.2 + wb.phase) > 0.1;
       wb.mat.color.setHex(on ? 0xffbb00 : 0x553300);
+    }
+
+    // Smoothly lower/open unlocked district roadworks gates
+    for (const zg of this.zoneGates) {
+      if (zg.open && zg.anim < 1) {
+        zg.anim = Math.min(1, zg.anim + dt * 1.45);
+        zg.group.position.y = -zg.anim * 4.2;
+        if (zg.anim >= 1) zg.group.visible = false;
+      }
     }
 
     // Animate Park Świętokrzyski fountain droplets

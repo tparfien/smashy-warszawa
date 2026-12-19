@@ -10,6 +10,7 @@ import {
   WANTED_THRESHOLDS,
   UPGRADE_COSTS,
   UPGRADE_META,
+  STREET_ZONES,
 } from './constants.js';
 import { SoundEngine } from './audio.js';
 import {
@@ -61,6 +62,7 @@ export class SmashyWarszawaGame {
     this.combo = 1;
     this.comboTimer = 0;
     this.wantedStars = 1;
+    this.unlockedZone = 1;
     this.bustedProgress = 0; // 0..1
     this.gameOverReason = '';
     this.shakeAmount = 0;
@@ -592,6 +594,7 @@ export class SmashyWarszawaGame {
     this.combo = 1;
     this.comboTimer = 0;
     this.wantedStars = 1;
+    this.unlockedZone = 1;
     this.bustedProgress = 0;
     this.gameOverReason = '';
     this.shakeAmount = 0;
@@ -615,14 +618,15 @@ export class SmashyWarszawaGame {
     this.skidMarks = [];
 
     this.world.resetProps();
+    this.world.resetZoneGates();
     this.roadblockProps = [];
     this.initPlayer(this.selectedVehicleId);
     this.initCivilianTraffic();
     this.initPickups();
 
-    // Spawn 2 initial Polish Police cars with breathing room behind the player heading into Rondo Dmowskiego!
-    this.spawnEnemy('police', 0, 162);
-    this.spawnEnemy('police', -52, 152);
+    // Spawn 2 initial Polish Police cars inside Zone 1 (Ścisłe Centrum) behind the player!
+    this.spawnEnemy('police', 0, 134);
+    this.spawnEnemy('police', -48, 128);
 
     this.showBanner('★ POŚCIG ROZPOCZĘTY!', '#ffd026');
     this.updateOverlays();
@@ -1020,6 +1024,7 @@ export class SmashyWarszawaGame {
       }
     }
 
+    this.updateStreetZones();
     this.updateWantedLevel();
     this.updatePlayer(dt);
     this.updateEnemies(dt);
@@ -1048,6 +1053,25 @@ export class SmashyWarszawaGame {
       closestPoliceDist: closestPol,
       heliDist,
     });
+  }
+
+  updateStreetZones() {
+    if (this.unlockedZone >= STREET_ZONES.length) return;
+    const next = STREET_ZONES[this.unlockedZone];
+    if (this.runTime >= next.minTime || this.score >= next.minScore) {
+      this.unlockedZone = next.id;
+      this.world.setUnlockedZone(next.id);
+      this.sound.playPowerup('turbo');
+      this.showBanner(`🚧 OTWARTO: ${next.name}`, '#2ecc71');
+      // Dust puff celebration on each newly opened gate
+      for (const zg of this.world.zoneGates) {
+        if (zg.zone === next.id) {
+          this.spawnParticles(zg.cx, 1.5, zg.cz, 0xffd026, 8, 10, 0.45, 0.6);
+        }
+      }
+      // Small cash bonus for expanding the chase district!
+      this.runCoins += 15;
+    }
   }
 
   updateWantedLevel() {
@@ -1089,21 +1113,23 @@ export class SmashyWarszawaGame {
   }
 
   findEnemySpawnPoint() {
-    // Spawn on a road avenue comfortably off-screen (75–115 units from player)
-    for (let tries = 0; tries < 10; tries++) {
+    // Spawn on a road avenue inside currently unlocked Warsaw districts!
+    const b = STREET_ZONES[Math.max(0, this.unlockedZone - 1)].bounds;
+    for (let tries = 0; tries < 12; tries++) {
       const isNS = Math.random() > 0.5;
       let x, z;
       if (isNS) {
         const road = ROADS_NS[Math.floor(Math.random() * ROADS_NS.length)];
         x = road.x;
-        z = this.player.z + (Math.random() > 0.5 ? 1 : -1) * (72 + Math.random() * 42);
+        z = this.player.z + (Math.random() > 0.5 ? 1 : -1) * (58 + Math.random() * 42);
       } else {
         const road = ROADS_EW[Math.floor(Math.random() * ROADS_EW.length)];
         z = road.z;
-        x = this.player.x + (Math.random() > 0.5 ? 1 : -1) * (72 + Math.random() * 42);
+        x = this.player.x + (Math.random() > 0.5 ? 1 : -1) * (58 + Math.random() * 42);
       }
-      if (x < -195 || x > 200 || z < -165 || z > 210) continue;
-      if (Math.hypot(x - this.player.x, z - this.player.z) < 62) continue;
+      if (x < b.minX + 6 || x > b.maxX - 6 || z < b.minZ + 6 || z > b.maxZ - 6) continue;
+      if (x > WORLD.RIVER_START_X - 4 && Math.abs(z - BRIDGE.z) > BRIDGE.width / 2 - 2) continue;
+      if (Math.hypot(x - this.player.x, z - this.player.z) < 52) continue;
       if (this.pointInBuilding(x, z, 3.0)) continue;
       return { x, z };
     }
@@ -1112,6 +1138,7 @@ export class SmashyWarszawaGame {
 
   pointInBuilding(x, z, pad = 1.5) {
     for (const c of this.world.colliders) {
+      if (c.active === false) continue;
       if (x > c.minX - pad && x < c.maxX + pad && z > c.minZ - pad && z < c.maxZ + pad) return true;
     }
     for (const c of this.world.circleColliders) {
@@ -1315,8 +1342,9 @@ export class SmashyWarszawaGame {
   resolveStaticCollisions(ent, isPlayer = false) {
     let hitStrength = 0;
 
-    // AABBs
+    // AABBs (skip deactivated roadworks gates!)
     for (const box of this.world.colliders) {
+      if (box.active === false) continue;
       const closestX = Math.max(box.minX, Math.min(ent.x, box.maxX));
       const closestZ = Math.max(box.minZ, Math.min(ent.z, box.maxZ));
       const dx = ent.x - closestX;
@@ -2153,7 +2181,7 @@ export class SmashyWarszawaGame {
       ctx.stroke();
     }
 
-    // Roadworks barrier indicators at closed exits (red dashed ticks)
+    // Roadworks barrier indicators at closed exits (outer perimeter)
     ctx.fillStyle = '#d42b2b';
     for (const r of ROADS_NS) {
       ctx.fillRect(toX(r.x) - 4 * scale, toY(-174) - 1.5 * scale, 8 * scale, 3 * scale);
@@ -2163,6 +2191,29 @@ export class SmashyWarszawaGame {
       ctx.fillRect(toX(-219) - 1.5 * scale, toY(r.z) - 4 * scale, 3 * scale, 8 * scale);
     }
     ctx.fillRect(toX(278) - 1.5 * scale, toY(BRIDGE.z) - 4 * scale, 3 * scale, 8 * scale);
+
+    // Shade still-locked district zones subtly + draw glowing amber bars on active closed zone gates!
+    const zBounds = STREET_ZONES[Math.max(0, this.unlockedZone - 1)].bounds;
+    ctx.fillStyle = 'rgba(10, 14, 20, 0.44)';
+    if (zBounds.maxX < 280) {
+      ctx.fillRect(toX(zBounds.maxX), 0, w - toX(zBounds.maxX), h);
+    }
+    if (zBounds.minX > -222) {
+      ctx.fillRect(0, 0, toX(zBounds.minX), h);
+    }
+    if (zBounds.minZ > -176) {
+      ctx.fillRect(toX(zBounds.minX), 0, toX(zBounds.maxX) - toX(zBounds.minX), toY(zBounds.minZ));
+    }
+    if (zBounds.maxZ < 222) {
+      ctx.fillRect(toX(zBounds.minX), toY(zBounds.maxZ), toX(zBounds.maxX) - toX(zBounds.minX), h - toY(zBounds.maxZ));
+    }
+    ctx.fillStyle = '#ffd026';
+    for (const zg of this.world.zoneGates) {
+      if (zg.open) continue;
+      const isNS = zg.collider.maxZ - zg.collider.minZ > zg.collider.maxX - zg.collider.minX;
+      if (isNS) ctx.fillRect(toX(zg.cx) - 2 * scale, toY(zg.cz) - 5 * scale, 4 * scale, 10 * scale);
+      else ctx.fillRect(toX(zg.cx) - 5 * scale, toY(zg.cz) - 2 * scale, 10 * scale, 4 * scale);
+    }
 
     // PKiN landmark square
     ctx.fillStyle = '#e6dcc8';
@@ -2218,6 +2269,15 @@ export class SmashyWarszawaGame {
       drawLabel('Świętokrzyska', 70, -104, '#dce3ec');
       drawLabel('WISŁA', 244, -40, '#dff4ff');
       drawLabel('Most Poniatowskiego', 214, 80, '#fff7d6');
+
+      if (this.unlockedZone < STREET_ZONES.length) {
+        const nextZ = STREET_ZONES[this.unlockedZone];
+        ctx.font = '900 13px system-ui, sans-serif';
+        drawLabel(`Następne ulice (${nextZ.minTime}s / ${nextZ.minScore} pkt): ${nextZ.name}`, 28, -162, '#ffd026');
+      } else {
+        ctx.font = '900 13px system-ui, sans-serif';
+        drawLabel('CAŁE CENTRUM WARSZAWY OTWARTE! (5/5)', 28, -162, '#2ecc71');
+      }
     }
 
     // Pickups (repair green dots, turbo orange dots)

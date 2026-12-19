@@ -36,6 +36,14 @@ Zbieraj **złotówki (`zł`)** na ulicach (plus bonus za wynik po każdej rundzi
 - **Enter / R** — szybki restart po zakończeniu rundy
 - Na telefonie: duże przyciski dotykowe (`◀ ▶` z przesuwaniem kciuka, `GAZ`, `HAM`, `DRIFT`, `⚡ TURBO`)
 
+## Stopniowe otwieranie ulic (5 etapów)
+Wraz z czasem ucieczki (lub wynikiem) barierki **robót drogowych** opadają i otwierają kolejne części Warszawy:
+1. **Start** — **Ścisłe Centrum** (Rondo Dmowskiego, PKiN, Rotunda, Novotel, Dworzec Centralny, Złote Tarasy, Park Świętokrzyski)
+2. **20 s / 350 pkt** — **Nowy Świat, Palma i Biedronka**
+3. **45 s / 950 pkt** — **Wola i wieżowce** (Al. Jana Pawła II, Towarowa)
+4. **75 s / 1800 pkt** — **Bulwary Wiślane i Most Poniatowskiego**
+5. **105 s / 3000 pkt** — **Grzybowska i Trasa Łazienkowska** (cała mapa!)
+
 ## Poziomy pościgu (1–5 ★)
 1. ★ **Patrol** — radiowozy Policji na sygnale
 2. ★★ **Pościg** — szybsze pościgi i blokady drogowe

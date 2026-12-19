@@ -289,6 +289,45 @@ export const VEHICLES = [
   },
 ];
 
+// Progressive street/district unlocking as player survives or scores!
+export const STREET_ZONES = [
+  {
+    id: 1,
+    minTime: 0,
+    minScore: 0,
+    name: 'Ścisłe Centrum',
+    bounds: { minX: -100, maxX: 86, minZ: -104, maxZ: 154 },
+  },
+  {
+    id: 2,
+    minTime: 20,
+    minScore: 350,
+    name: 'Nowy Świat, Palma i Biedronka!',
+    bounds: { minX: -100, maxX: 152, minZ: -104, maxZ: 154 },
+  },
+  {
+    id: 3,
+    minTime: 45,
+    minScore: 950,
+    name: 'Wola i Wieżowce (Jana Pawła II)!',
+    bounds: { minX: -222, maxX: 152, minZ: -104, maxZ: 154 },
+  },
+  {
+    id: 4,
+    minTime: 75,
+    minScore: 1800,
+    name: 'Bulwary Wiślane i Most Poniatowskiego!',
+    bounds: { minX: -222, maxX: 280, minZ: -104, maxZ: 154 },
+  },
+  {
+    id: 5,
+    minTime: 105,
+    minScore: 3000,
+    name: 'Grzybowska i Trasa Łazienkowska!',
+    bounds: { minX: -222, maxX: 280, minZ: -176, maxZ: 222 },
+  },
+];
+
 // Per-vehicle upgrade tiers & costs (Engine / Armor / Turbo)
 export const UPGRADE_COSTS = [40, 80, 140, 220, 320];
 export const UPGRADE_META = [
