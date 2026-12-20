@@ -6,8 +6,8 @@ import {
   BYDGOSZCZ_ROUNDABOUTS,
   BYDGOSZCZ_RIVER,
   COLORS,
-} from './constants.js?v=8';
-import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=8';
+} from './constants.js?v=9';
+import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=9';
 import {
   getKamienicaMaterial,
   getGlassTowerMaterial,
@@ -16,7 +16,7 @@ import {
   getPlazaTileMaterial,
   getAsphaltMaterial,
   getWaterMaterial,
-} from './textures.js?v=8';
+} from './textures.js?v=9';
 
 export class BydgoszczWorld {
   constructor(scene) {
@@ -188,9 +188,20 @@ export class BydgoszczWorld {
 
     addBox(this.root, iw + 1.8, 0.85, id + 1.8, icx, -0.4, icz, 0xb8aa94, { castShadow: false });
     addBox(this.root, iw, 0.3, id, icx, 0.08, icz, COLORS.grass, { castShadow: false });
+    // Also check enemy pullback — add subtle white shoreline foam hugging Wyspa Młyńska & crisp quay coping!
+    const copingMat = stdMat(0xb8afa0, { roughness: 0.9 });
+    addBox(this.root, 500, 0.42, 0.85, 0, 0.14, r.minZ - 0.35, copingMat, { castShadow: false });
+    addBox(this.root, 500, 0.42, 0.85, 0, 0.14, r.maxZ + 0.35, copingMat, { castShadow: false });
+
     // Wooden promenade deck facing the Brda & gravel park path
     addBox(this.root, iw - 2, 0.34, 4.2, icx, 0.1, isl.maxZ - 2.6, 0x9e7144, { castShadow: false });
     addBox(this.root, 3.8, 0.34, id - 3, icx + 12, 0.1, icz, COLORS.parkPath, { castShadow: false });
+    // Foam edge around Wyspa Młyńska canals
+    const islFoam = stdMat(0xdff4ff, { roughness: 0.6, transparent: true, opacity: 0.42 });
+    addBox(this.root, iw + 3.0, 0.04, 1.0, icx, -1.2, isl.minZ - 1.1, islFoam, { castShadow: false });
+    addBox(this.root, iw + 3.0, 0.04, 1.0, icx, -1.2, isl.maxZ + 1.1, islFoam, { castShadow: false });
+    addBox(this.root, 1.0, 0.04, id + 2.2, isl.minX - 1.1, -1.2, icz, islFoam, { castShadow: false });
+    addBox(this.root, 1.0, 0.04, id + 2.2, isl.maxX + 1.1, -1.2, icz, islFoam, { castShadow: false });
 
     // Twin red-brick industrial Młyny Rothera with glazed white link atrium & stepped gables!
     const millTex = (() => {

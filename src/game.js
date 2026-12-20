@@ -14,8 +14,8 @@ import {
   CITY_CONFIGS,
   CITY_ORDER,
   BYDGOSZCZ_RIVER,
-} from './constants.js?v=8';
-import { SoundEngine } from './audio.js?v=8';
+} from './constants.js?v=9';
+import { SoundEngine } from './audio.js?v=9';
 import {
   createPlayerVehicleMesh,
   createPoliceCarMesh,
@@ -27,17 +27,17 @@ import {
   createWarsawTramMesh,
   createPickupMesh,
   stdMat,
-} from './models.js?v=8';
-import { WarsawWorld } from './world.js?v=8';
-import { BydgoszczWorld } from './bydgoszcz.js?v=8';
-import { PolishCityWorld } from './cities_pl.js?v=8';
+} from './models.js?v=9';
+import { WarsawWorld } from './world.js?v=9';
+import { BydgoszczWorld } from './bydgoszcz.js?v=9';
+import { PolishCityWorld } from './cities_pl.js?v=9';
 import {
   haptic,
   getSafePixelRatio,
   initNativeShell,
   loadNativeSave,
   saveNativeValue,
-} from './native.js?v=8';
+} from './native.js?v=9';
 
 const SAVE_KEY = 'smashy_warszawa_save_v1';
 
@@ -2118,13 +2118,22 @@ export class SmashyWarszawaGame {
       e.x += e.vx * dt;
       e.z += e.vz * dt;
 
-      // Stay out of river unless on a bridge
-      if (this.cityId === 'warszawa' && e.x > WORLD.RIVER_START_X - 4 && Math.abs(e.z - BRIDGE.z) > BRIDGE.width / 2 - 2) {
-        e.x = WORLD.RIVER_START_X - 4;
-        e.angle += 1.2 * dt;
+      // Stay firmly on solid land away from river edge (unless on a bridge!)
+      if (this.cityId === 'warszawa' && e.x > WORLD.RIVER_START_X - 4.2 && Math.abs(e.z - BRIDGE.z) > BRIDGE.width / 2 - 2) {
+        e.x = WORLD.RIVER_START_X - 4.2;
+        if (e.vx > 0) e.vx = -e.vx * 0.3;
+        e.angle += 1.4 * dt;
       } else if (this.cityId === 'bydgoszcz' && this.isPointInRiver(e.x, e.z)) {
-        e.z = e.z < 75 ? BYDGOSZCZ_RIVER.minZ - 2 : BYDGOSZCZ_RIVER.maxZ + 2;
-        e.angle += 1.2 * dt;
+        const midZ = (BYDGOSZCZ_RIVER.minZ + BYDGOSZCZ_RIVER.maxZ) / 2;
+        e.z = e.z < midZ ? BYDGOSZCZ_RIVER.minZ - 4.2 : BYDGOSZCZ_RIVER.maxZ + 4.2;
+        e.vz = 0;
+        e.angle += 1.4 * dt;
+      } else if (this.city.isGenericPl && this.city.river && this.isPointInRiver(e.x, e.z)) {
+        const rv = this.city.river;
+        const midZ = (rv.minZ + rv.maxZ) / 2;
+        e.z = e.z < midZ ? rv.minZ - 4.2 : rv.maxZ + 4.2;
+        e.vz = 0;
+        e.angle += 1.4 * dt;
       }
 
       this.resolveStaticCollisions(e, false);
