@@ -14,8 +14,8 @@ import {
   CITY_CONFIGS,
   CITY_ORDER,
   BYDGOSZCZ_RIVER,
-} from './constants.js?v=7';
-import { SoundEngine } from './audio.js?v=7';
+} from './constants.js?v=8';
+import { SoundEngine } from './audio.js?v=8';
 import {
   createPlayerVehicleMesh,
   createPoliceCarMesh,
@@ -27,17 +27,17 @@ import {
   createWarsawTramMesh,
   createPickupMesh,
   stdMat,
-} from './models.js?v=7';
-import { WarsawWorld } from './world.js?v=7';
-import { BydgoszczWorld } from './bydgoszcz.js?v=7';
-import { PolishCityWorld } from './cities_pl.js?v=7';
+} from './models.js?v=8';
+import { WarsawWorld } from './world.js?v=8';
+import { BydgoszczWorld } from './bydgoszcz.js?v=8';
+import { PolishCityWorld } from './cities_pl.js?v=8';
 import {
   haptic,
   getSafePixelRatio,
   initNativeShell,
   loadNativeSave,
   saveNativeValue,
-} from './native.js?v=7';
+} from './native.js?v=8';
 
 const SAVE_KEY = 'smashy_warszawa_save_v1';
 

@@ -6,8 +6,8 @@ import {
   BYDGOSZCZ_ROUNDABOUTS,
   BYDGOSZCZ_RIVER,
   COLORS,
-} from './constants.js?v=7';
-import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=7';
+} from './constants.js?v=8';
+import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=8';
 import {
   getKamienicaMaterial,
   getGlassTowerMaterial,
@@ -15,7 +15,8 @@ import {
   getShopArcadeMaterial,
   getPlazaTileMaterial,
   getAsphaltMaterial,
-} from './textures.js?v=7';
+  getWaterMaterial,
+} from './textures.js?v=8';
 
 export class BydgoszczWorld {
   constructor(scene) {
@@ -151,21 +152,17 @@ export class BydgoszczWorld {
     const riverCZ = (r.minZ + r.maxZ) / 2;
 
     // Sparkling Brda river running East–West right through the heart of Bydgoszcz!
-    const water = new THREE.Mesh(
-      new THREE.BoxGeometry(520, 0.6, riverD + 4),
-      stdMat(COLORS.water, { roughness: 0.25, metalness: 0.2 })
-    );
-    water.position.set(0, -1.55, riverCZ);
+    const waterMat = getWaterMaterial(0x1f76a8, 12, 1.5, false);
+    this.waterTex = waterMat.map;
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(520, riverD + 4), waterMat);
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(0, -1.25, riverCZ);
     water.receiveShadow = true;
     this.root.add(water);
 
-    const rippleMat = stdMat(COLORS.waterLight, { roughness: 0.25, transparent: true, opacity: 0.55 });
-    for (let i = 0; i < 16; i++) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(16 + (i % 3) * 8, 0.1, 2.2), rippleMat);
-      strip.position.set(-220 + ((i * 31) % 440), -1.22, r.minZ + 6 + ((i * 11) % (riverD - 12)));
-      this.root.add(strip);
-      this.waterMeshes.push(strip);
-    }
+    const foamMat = stdMat(0xdff4ff, { roughness: 0.6, transparent: true, opacity: 0.42 });
+    addBox(this.root, 520, 0.04, 1.3, 0, -1.21, r.minZ + 0.8, foamMat, { castShadow: false });
+    addBox(this.root, 520, 0.04, 1.3, 0, -1.21, r.maxZ - 0.8, foamMat, { castShadow: false });
 
     // Concrete embankments along both banks
     addBox(this.root, 500, 0.55, 5, 0, -0.2, r.minZ - 2.5, 0xd4cbb8, { castShadow: false });
@@ -1089,9 +1086,9 @@ export class BydgoszczWorld {
   }
 
   update(dt, time) {
-    for (const strip of this.waterMeshes) {
-      strip.position.x += dt * 4.2;
-      if (strip.position.x > 220) strip.position.x = -220;
+    if (this.waterTex) {
+      this.waterTex.offset.x -= dt * 0.085;
+      this.waterTex.offset.y = Math.sin(time * 0.6) * 0.018;
     }
     for (const d of this.fountainDrops) {
       const t = (time * 1.9 + d.phase) % 1;

@@ -1,6 +1,6 @@
 import * as THREE from '../libs/three.module.js';
-import { WORLD, ROADS_NS, ROADS_EW, ROUNDABOUTS, BRIDGE, COLORS } from './constants.js?v=7';
-import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=7';
+import { WORLD, ROADS_NS, ROADS_EW, ROUNDABOUTS, BRIDGE, COLORS } from './constants.js?v=8';
+import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=8';
 import {
   getKamienicaMaterial,
   getMDMMaterial,
@@ -11,7 +11,8 @@ import {
   getShopArcadeMaterial,
   getPlazaTileMaterial,
   getAsphaltMaterial,
-} from './textures.js?v=7';
+  getWaterMaterial,
+} from './textures.js?v=8';
 
 export class WarsawWorld {
   constructor(scene) {
@@ -200,30 +201,18 @@ export class WarsawWorld {
     const riverW = WORLD.RIVER_END_X - WORLD.RIVER_START_X;
     const riverCX = (WORLD.RIVER_START_X + WORLD.RIVER_END_X) / 2;
 
-    // Riverbed water surface
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: COLORS.water,
-      roughness: 0.28,
-      metalness: 0.2,
-      flatShading: true,
-    });
-    const water = new THREE.Mesh(new THREE.BoxGeometry(riverW + 4, 0.6, 620), waterMat);
-    water.position.set(riverCX, -1.65, 15);
+    // Textured flowing Wisła water surface + subtle shoreline foam edges!
+    const waterMat = getWaterMaterial(0x1b71a6, 2, 10, true);
+    this.waterTex = waterMat.map;
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(riverW + 4, 620), waterMat);
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(riverCX, -1.35, 15);
     water.receiveShadow = true;
     this.scene.add(water);
 
-    // Animated light ripple strips
-    const rippleMat = stdMat(COLORS.waterLight, { roughness: 0.25, transparent: true, opacity: 0.55 });
-    for (let i = 0; i < 18; i++) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(2.2 + (i % 3) * 1.4, 0.1, 16 + (i % 4) * 8), rippleMat);
-      strip.position.set(
-        WORLD.RIVER_START_X + 8 + ((i * 19) % (riverW - 14)),
-        -1.32,
-        -220 + ((i * 37) % 460)
-      );
-      this.scene.add(strip);
-      this.waterMeshes.push(strip);
-    }
+    const foamMat = stdMat(0xdff4ff, { roughness: 0.6, transparent: true, opacity: 0.42 });
+    addBox(this.scene, 1.4, 0.04, 620, WORLD.RIVER_START_X + 0.8, -1.31, 15, foamMat, { castShadow: false });
+    addBox(this.scene, 1.4, 0.04, 620, WORLD.RIVER_END_X - 0.8, -1.31, 15, foamMat, { castShadow: false });
 
     // Bulwary Wiślane stepped concrete quay + FULL safety guardrails along West bank (safe beginner city!)
     addBox(this.scene, 10, 0.55, 620, WORLD.RIVER_START_X - 5, -0.25, 15, 0xd4cbb8, { castShadow: false });
@@ -1391,10 +1380,10 @@ export class WarsawWorld {
   }
 
   update(dt, time) {
-    // Animate Wisła water ripples
-    for (const strip of this.waterMeshes) {
-      strip.position.z += dt * 4.5;
-      if (strip.position.z > 240) strip.position.z = -220;
+    // Animate flowing Wisła river current (lengthwise under Most Poniatowskiego!)
+    if (this.waterTex) {
+      this.waterTex.offset.x += dt * 0.085;
+      this.waterTex.offset.y = Math.sin(time * 0.55) * 0.015;
     }
 
     // Blink PKiN spire aviation beacon

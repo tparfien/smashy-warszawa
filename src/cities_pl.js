@@ -1,12 +1,13 @@
 import * as THREE from '../libs/three.module.js';
-import { COLORS } from './constants.js?v=7';
-import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=7';
+import { COLORS } from './constants.js?v=8';
+import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=8';
 import {
   getKamienicaMaterial,
   getGlassTowerMaterial,
   getPlazaTileMaterial,
   getAsphaltMaterial,
-} from './textures.js?v=7';
+  getWaterMaterial,
+} from './textures.js?v=8';
 
 // Modular 3D Polish City World builder for Kraków, Wrocław, Toruń, and Gdańsk
 // Follows the exact same strict Y-layer stack as Warszawa & Bydgoszcz (zero z-fighting!)
@@ -139,28 +140,19 @@ export class PolishCityWorld {
     const rv = this.cfg.river;
     const riverD = rv.maxZ - rv.minZ;
     const riverCZ = (rv.minZ + rv.maxZ) / 2;
-    const waterColor = this.cfg.riverColor || 0x267fb8;
-    const water = new THREE.Mesh(
-      new THREE.PlaneGeometry(460, riverD + 6),
-      stdMat(waterColor, { roughness: 0.22, metalness: 0.15 })
-    );
+    const waterColor = this.cfg.riverColor || 0x1d70a6;
+    const waterMat = getWaterMaterial(waterColor, 11, 1.5, false);
+    this.waterTex = waterMat.map;
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(460, riverD + 6), waterMat);
     water.rotation.x = -Math.PI / 2;
-    water.position.set(0, -1.6, riverCZ);
+    water.position.set(0, -1.55, riverCZ);
     water.receiveShadow = true;
     this.root.add(water);
     this.waterMeshes.push(water);
 
-    // Animated water ripples
-    for (let i = 0; i < 16; i++) {
-      const strip = new THREE.Mesh(
-        new THREE.PlaneGeometry(18 + (i % 4) * 8, 1.3),
-        stdMat(0x88d4ff, { roughness: 0.2, transparent: true, opacity: 0.42 })
-      );
-      strip.rotation.x = -Math.PI / 2;
-      strip.position.set(-190 + i * 26, -1.45, rv.minZ + 6 + (i % 4) * 7);
-      this.root.add(strip);
-      this.waterMeshes.push(strip);
-    }
+    const foamMat = stdMat(0xdff4ff, { roughness: 0.6, transparent: true, opacity: 0.42 });
+    addBox(this.root, 460, 0.04, 1.4, 0, -1.51, rv.minZ + 1.4, foamMat, { castShadow: false });
+    addBox(this.root, 460, 0.04, 1.4, 0, -1.51, rv.maxZ - 1.4, foamMat, { castShadow: false });
 
     // Quay walls + selective safety guardrails (Kraków protects west riverfront; harder cities stay open!)
     addBox(this.root, 460, 2.2, 2.2, 0, -0.7, rv.minZ, 0x9b9284, { castShadow: false });
@@ -724,10 +716,10 @@ export class PolishCityWorld {
   }
 
   update(dt, time) {
-    // Animate shimmering river ripples
-    for (let i = 1; i < this.waterMeshes.length; i++) {
-      this.waterMeshes[i].position.x += dt * (4.5 + (i % 3) * 1.4);
-      if (this.waterMeshes[i].position.x > 210) this.waterMeshes[i].position.x = -210;
+    // Animate flowing river current
+    if (this.waterTex) {
+      this.waterTex.offset.x -= dt * 0.085;
+      this.waterTex.offset.y = Math.sin(time * 0.6) * 0.018;
     }
     // Pulse roadworks beacons
     const pulse = 0.8 + 0.9 * Math.sin(time * 8);

@@ -534,3 +534,83 @@ export function getAsphaltMaterial(repeatX = 1, repeatY = 1) {
   texCache.set(key, mat);
   return mat;
 }
+
+// Seamless animated river water material with flowing wave crests, caustics & sunlight sparkles!
+export function getWaterMaterial(hexBase = 0x1b6fa3, repeatX = 8, repeatY = 2, verticalFlow = false) {
+  const key = `water_${hexBase}_${repeatX}_${repeatY}_${verticalFlow ? 'v' : 'h'}`;
+  if (texCache.has(key)) return texCache.get(key);
+
+  const size = 256;
+  const { c, ctx } = makeCanvas(size, size);
+  const rand = mulberry32(hexBase + 99);
+  const base = new THREE.Color(hexBase);
+  const r0 = Math.round(base.r * 255);
+  const g0 = Math.round(base.g * 255);
+  const b0 = Math.round(base.b * 255);
+
+  ctx.fillStyle = `rgb(${r0},${g0},${b0})`;
+  ctx.fillRect(0, 0, size, size);
+
+  // Soft underwater current depth swirls
+  for (let i = 0; i < 36; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const rad = 24 + rand() * 44;
+    const lighter = rand() > 0.45;
+    const gr = ctx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+    gr.addColorStop(0, lighter ? 'rgba(92, 198, 232, 0.24)' : 'rgba(10, 48, 78, 0.28)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+  }
+
+  // Flowing undulating wave ribbons (seamless across canvas edges!)
+  const drawWaveLayer = (alpha, lw, color, freq, amp) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = alpha;
+    for (let row = 0; row < 10; row++) {
+      const yBase = (row / 10) * size + 10;
+      const phase = rand() * Math.PI * 2;
+      ctx.beginPath();
+      for (let x = 0; x <= size; x += 8) {
+        const y = yBase + Math.sin((x / size) * Math.PI * 2 * freq + phase) * amp;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  };
+
+  drawWaveLayer(0.28, 8, '#0c3f66', 2, 7);
+  drawWaveLayer(0.32, 5, '#59c4e8', 2, 6);
+  drawWaveLayer(0.24, 2.5, '#d6f5ff', 3, 5);
+
+  // Subtle sunlit glints & foam dashes
+  for (let i = 0; i < 65; i++) {
+    const sx = rand() * size;
+    const sy = rand() * size;
+    ctx.fillStyle = rand() > 0.3 ? 'rgba(235, 250, 255, 0.45)' : 'rgba(120, 218, 248, 0.38)';
+    ctx.fillRect(sx, sy, 6 + rand() * 14, 1.5 + rand() * 1.5);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.repeat.set(repeatX, repeatY);
+  if (verticalFlow) {
+    tex.center.set(0.5, 0.5);
+    tex.rotation = Math.PI / 2;
+  }
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.22,
+    metalness: 0.24,
+  });
+  texCache.set(key, mat);
+  return mat;
+}
