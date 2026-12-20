@@ -164,9 +164,9 @@ export class WarsawWorld {
       this.scene.add(road);
 
       if (r.tram) {
-        addBox(this.scene, Math.min(len, 415), 0.08, 7.6, -12, 0.14, r.z, 0x52565b, { castShadow: false }); // top = 0.18
+        addBox(this.scene, Math.min(len, 415), 0.08, 7.6, -12, 0.144, r.z, 0x52565b, { castShadow: false }); // top = 0.184
         for (const offset of [-2.4, -1.0, 1.0, 2.4]) {
-          addBox(this.scene, Math.min(len, 415), 0.06, 0.16, -12, 0.18, r.z + offset, railMat, { castShadow: false }); // top = 0.21
+          addBox(this.scene, Math.min(len, 415), 0.06, 0.16, -12, 0.182, r.z + offset, railMat, { castShadow: false }); // top = 0.212
         }
         for (let x = r.minX + 6; x < r.maxX - 6; x += 10) {
           if (Math.hypot(x - 0, 0) < 34 || Math.hypot(x - 135, 0) < 28) continue;
@@ -271,7 +271,7 @@ export class WarsawWorld {
       roadRing.receiveShadow = true;
       this.scene.add(roadRing);
 
-      // Dashed white circle lane line (top = 0.175)
+      // Dashed white circle lane line (top = 0.174 — cleanly above asphalt 0.140)
       const midR = (rb.outerRadius + rb.innerRadius) / 2;
       const segs = 20;
       for (let i = 0; i < segs; i++) {
@@ -280,56 +280,54 @@ export class WarsawWorld {
           new THREE.BoxGeometry(0.35, 0.04, 3.2),
           stdMat(COLORS.laneMark, { roughness: 0.7 })
         );
-        m.position.set(rb.x + Math.sin(a) * midR, 0.155, rb.z + Math.cos(a) * midR);
+        m.position.set(rb.x + Math.sin(a) * midR, 0.154, rb.z + Math.cos(a) * midR);
         m.rotation.y = a + Math.PI / 2;
         this.scene.add(m);
       }
 
-      // Inner curb island (flat & sleek so tramways cross smoothly at street level)
+      // Inner curb island (flat & sleek so cars can jump straight across!)
       const isDmow = rb.id === 'dmowskiego';
       const curb = new THREE.Mesh(
-        new THREE.CylinderGeometry(rb.innerRadius, rb.innerRadius + 0.4, isDmow ? 0.08 : 0.45, 24),
+        new THREE.CylinderGeometry(rb.innerRadius, rb.innerRadius + 0.4, isDmow ? 0.08 : 0.42, 24),
         stdMat(COLORS.curb, { roughness: 0.85 })
       );
-      curb.position.set(rb.x, isDmow ? 0.12 : 0.22, rb.z); // dmow top = 0.16
+      curb.position.set(rb.x, isDmow ? 0.112 : 0.21, rb.z); // dmow top = 0.152
       curb.receiveShadow = true;
       this.scene.add(curb);
 
       const grass = new THREE.Mesh(
-        new THREE.CylinderGeometry(rb.innerRadius - 0.9, rb.innerRadius - 0.9, isDmow ? 0.08 : 0.5, 24),
+        new THREE.CylinderGeometry(rb.innerRadius - 0.9, rb.innerRadius - 0.9, isDmow ? 0.08 : 0.46, 24),
         stdMat(COLORS.grass, { roughness: 0.9 })
       );
-      grass.position.set(rb.x, isDmow ? 0.135 : 0.25, rb.z); // dmow top = 0.175
+      grass.position.set(rb.x, isDmow ? 0.124 : 0.23, rb.z); // dmow top = 0.164
       grass.receiveShadow = true;
       this.scene.add(grass);
 
       if (isDmow) {
-        // Rondo Dmowskiego central red-white flowerbed flush with tramway crossroads
+        // Rondo Dmowskiego red-white center strictly layered BELOW tram beds (ZERO z-fighting!)
         const flowers = new THREE.Mesh(
-          new THREE.CylinderGeometry(6.8, 6.8, 0.08, 16),
+          new THREE.CylinderGeometry(6.8, 6.8, 0.08, 24),
           stdMat(0xd42b2b, { roughness: 0.8 })
         );
-        flowers.position.set(rb.x, 0.145, rb.z); // top = 0.185
+        flowers.position.set(rb.x, 0.136, rb.z); // top = 0.176
         this.scene.add(flowers);
         const whiteRing = new THREE.Mesh(
-          new THREE.CylinderGeometry(4.2, 4.2, 0.08, 16),
+          new THREE.CylinderGeometry(4.2, 4.2, 0.08, 24),
           stdMat(0xf5f5f5, { roughness: 0.8 })
         );
-        whiteRing.position.set(rb.x, 0.155, rb.z); // top = 0.195
+        whiteRing.position.set(rb.x, 0.146, rb.z); // top = 0.186
         this.scene.add(whiteRing);
 
-        // Continuous flush tram bed & gleaming steel rails straight across Rondo Dmowskiego!
+        // Continuous flush tram bed & gleaming steel rails with strict Y separation (no flicker!)
         const railMat = stdMat(COLORS.tramTrack, { roughness: 0.4, metalness: 0.65 });
         const crossLen = rb.outerRadius * 2;
-        addBox(this.scene, 7.6, 0.08, crossLen, rb.x, 0.155, rb.z, 0x52565b, { castShadow: false }); // top = 0.195
-        addBox(this.scene, crossLen, 0.08, 7.6, rb.x, 0.155, rb.z, 0x52565b, { castShadow: false });
+        addBox(this.scene, 7.6, 0.08, crossLen, rb.x, 0.156, rb.z, 0x52565b, { castShadow: false }); // N-S top = 0.196
+        addBox(this.scene, crossLen, 0.08, 7.6, rb.x, 0.164, rb.z, 0x52565b, { castShadow: false }); // E-W top = 0.204
         for (const off of [-2.4, -1.0, 1.0, 2.4]) {
-          addBox(this.scene, 0.18, 0.06, crossLen, rb.x + off, 0.19, rb.z, railMat, { castShadow: false }); // top = 0.22
-          addBox(this.scene, crossLen, 0.06, 0.18, rb.x, 0.19, rb.z + off, railMat, { castShadow: false });
+          addBox(this.scene, 0.18, 0.04, crossLen, rb.x + off, 0.194, rb.z, railMat, { castShadow: false }); // N-S top = 0.214
+          addBox(this.scene, crossLen, 0.04, 0.18, rb.x, 0.200, rb.z + off, railMat, { castShadow: false }); // E-W top = 0.220
         }
-
-        // Keep center obstacle gentle so trams & cars glide smoothly around Rondo Dmowskiego
-        this.addCircleCollider(rb.x, rb.z, 5.2, 'roundabout');
+        // No solid center collider: players can naturally cut/jump straight across Rondo Dmowskiego!
       } else if (rb.id === 'de_gaulle') {
         // ICONIC WARSAW PALMA ON RONDO DE GAULLE'A!
         const palmGroup = new THREE.Group();
@@ -356,7 +354,8 @@ export class WarsawWorld {
           palmGroup.add(frond);
         }
         this.scene.add(palmGroup);
-        this.addCircleCollider(rb.x, rb.z, rb.innerRadius - 0.6, 'palm');
+        // Only the palm trunk itself is solid — players can jump/cut across the grassy island!
+        this.addCircleCollider(rb.x + 0.3, rb.z, 2.1, 'palm');
       }
     }
   }

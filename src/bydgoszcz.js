@@ -120,9 +120,9 @@ export class BydgoszczWorld {
       this.root.add(road);
 
       if (r.tram) {
-        addBox(this.root, len, 0.08, 7.2, cx, 0.14, r.z, 0x52565b, { castShadow: false }); // top = 0.18
+        addBox(this.root, len, 0.08, 7.2, cx, 0.144, r.z, 0x52565b, { castShadow: false }); // top = 0.184
         for (const off of [-2.3, -1.0, 1.0, 2.3]) {
-          addBox(this.root, len, 0.06, 0.16, cx, 0.18, r.z + off, railMat, { castShadow: false }); // top = 0.21
+          addBox(this.root, len, 0.06, 0.16, cx, 0.182, r.z + off, railMat, { castShadow: false }); // top = 0.212
         }
       } else {
         for (let x = r.minX + 6; x < r.maxX - 6; x += 10) {
@@ -259,32 +259,32 @@ export class BydgoszczWorld {
         new THREE.CylinderGeometry(rb.innerRadius, rb.innerRadius + 0.3, 0.08, 24),
         stdMat(COLORS.curb)
       );
-      curb.position.set(rb.x, 0.12, rb.z); // top = 0.16
+      curb.position.set(rb.x, 0.112, rb.z); // top = 0.152
       this.root.add(curb);
 
       const grass = new THREE.Mesh(
         new THREE.CylinderGeometry(rb.innerRadius - 0.8, rb.innerRadius - 0.8, 0.08, 24),
         stdMat(COLORS.grass)
       );
-      grass.position.set(rb.x, 0.135, rb.z); // top = 0.175
+      grass.position.set(rb.x, 0.124, rb.z); // top = 0.164
       this.root.add(grass);
 
       if (rb.id === 'wolnosci') {
-        // Plac Wolności monument obelisk
+        // Plac Wolności monument obelisk (solid collider matches obelisk base only!)
         addBox(this.root, 3.6, 2.2, 3.6, rb.x, 1.1, rb.z, 0xcabca4);
         addBox(this.root, 1.4, 9.5, 1.4, rb.x, 6.2, rb.z, 0x3b4048);
-        this.addCircleCollider(rb.x, rb.z, 4.8, 'roundabout');
+        this.addCircleCollider(rb.x, rb.z, 2.4, 'roundabout');
       } else {
-        // Rondo Jagiellonów flush tram crossing
+        // Rondo Jagiellonów flush tram crossing with strict Y separation (no z-fighting!)
         const railMat = stdMat(COLORS.tramTrack, { roughness: 0.4, metalness: 0.65 });
         const crossLen = rb.outerRadius * 2;
-        addBox(this.root, 7.2, 0.08, crossLen, rb.x, 0.15, rb.z, 0x52565b, { castShadow: false }); // top = 0.19
-        addBox(this.root, crossLen, 0.08, 7.2, rb.x, 0.15, rb.z, 0x52565b, { castShadow: false });
+        addBox(this.root, 7.2, 0.08, crossLen, rb.x, 0.146, rb.z, 0x52565b, { castShadow: false }); // N-S top = 0.186
+        addBox(this.root, crossLen, 0.08, 7.2, rb.x, 0.156, rb.z, 0x52565b, { castShadow: false }); // E-W top = 0.196
         for (const off of [-2.3, -1.0, 1.0, 2.3]) {
-          addBox(this.root, 0.16, 0.06, crossLen, rb.x + off, 0.185, rb.z, railMat, { castShadow: false }); // top = 0.215
-          addBox(this.root, crossLen, 0.06, 0.16, rb.x, 0.185, rb.z + off, railMat, { castShadow: false });
+          addBox(this.root, 0.16, 0.04, crossLen, rb.x + off, 0.194, rb.z, railMat, { castShadow: false }); // N-S top = 0.214
+          addBox(this.root, crossLen, 0.04, 0.16, rb.x, 0.200, rb.z + off, railMat, { castShadow: false }); // E-W top = 0.220
         }
-        this.addCircleCollider(rb.x, rb.z, 4.8, 'roundabout');
+        // No solid center collider: players can drive/jump straight across Rondo Jagiellonów!
       }
     }
   }

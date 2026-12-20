@@ -1652,6 +1652,27 @@ export class SmashyWarszawaGame {
       }
     }
 
+    // Natural curb-jump feel when cutting straight across a roundabout island!
+    if (!p.isPlane && this.city.roundabouts) {
+      let onIsland = false;
+      for (const rb of this.city.roundabouts) {
+        const dCenter = Math.hypot(p.x - rb.x, p.z - rb.z);
+        if (dCenter < rb.innerRadius) {
+          onIsland = true;
+          const spd = Math.hypot(p.vx, p.vz);
+          if (!p.onRoundaboutIsland && spd > 10) {
+            p.hopVy = Math.max(p.hopVy, Math.min(8.5, 2.8 + spd * 0.16));
+            p.impactPitch -= 0.12;
+            p.impactRollVel += (Math.random() - 0.5) * 3.0;
+            this.spawnParticles(p.x, 0.35, p.z, 0x5ca641, 6, 8, 0.28, 0.38);
+            this.shakeAmount = Math.max(this.shakeAmount, Math.min(0.45, spd / 50));
+          }
+          break;
+        }
+      }
+      p.onRoundaboutIsland = onIsland;
+    }
+
     // Check river drowning (Wisła in Warszawa, Brda outside bridges & Wyspa Młyńska in Bydgoszcz!)
     if (this.isPointInRiver(p.x, p.z)) {
       this.triggerGameOver('ZATOPIONY!');
