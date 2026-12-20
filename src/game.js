@@ -14,8 +14,8 @@ import {
   CITY_CONFIGS,
   CITY_ORDER,
   BYDGOSZCZ_RIVER,
-} from './constants.js?v=9';
-import { SoundEngine } from './audio.js?v=9';
+} from './constants.js?v=10';
+import { SoundEngine } from './audio.js?v=10';
 import {
   createPlayerVehicleMesh,
   createPoliceCarMesh,
@@ -27,17 +27,17 @@ import {
   createWarsawTramMesh,
   createPickupMesh,
   stdMat,
-} from './models.js?v=9';
-import { WarsawWorld } from './world.js?v=9';
-import { BydgoszczWorld } from './bydgoszcz.js?v=9';
-import { PolishCityWorld } from './cities_pl.js?v=9';
+} from './models.js?v=10';
+import { WarsawWorld } from './world.js?v=10';
+import { BydgoszczWorld } from './bydgoszcz.js?v=10';
+import { PolishCityWorld } from './cities_pl.js?v=10';
 import {
   haptic,
   getSafePixelRatio,
   initNativeShell,
   loadNativeSave,
   saveNativeValue,
-} from './native.js?v=9';
+} from './native.js?v=10';
 
 const SAVE_KEY = 'smashy_warszawa_save_v1';
 
@@ -150,9 +150,12 @@ export class SmashyWarszawaGame {
     this.scene.add(this.rubbleGroup);
     this.sidewalkGroup = new THREE.Group();
     this.scene.add(this.sidewalkGroup);
+    this.horizonGroup = new THREE.Group();
+    this.scene.add(this.horizonGroup);
     this.world = this.createCityWorld(this.cityId);
     this.attachDestructibleBuildings(true);
     this.populateSidewalkDetails();
+    this.buildCityHorizonBackdrop();
     this.buildCityObjectives3D();
     this.initTrams();
     this.initCivilianTraffic();
@@ -323,11 +326,11 @@ export class SmashyWarszawaGame {
   initScene() {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(COLORS.sky);
-    this.scene.fog = new THREE.Fog(COLORS.fog, 140, 390);
+    this.scene.fog = new THREE.Fog(COLORS.fog, 150, 420);
 
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(44, w / h, 2.0, 560);
+    this.camera = new THREE.PerspectiveCamera(44, w / h, 2.0, 680);
     this.camera.position.set(0, 62, 130);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -500,6 +503,7 @@ export class SmashyWarszawaGame {
     this.world = this.createCityWorld(cityId);
     this.attachDestructibleBuildings(true);
     this.populateSidewalkDetails();
+    this.buildCityHorizonBackdrop();
     this.buildCityObjectives3D();
 
     for (const tr of this.trams) this.scene.remove(tr.mesh);
@@ -4284,6 +4288,173 @@ export class SmashyWarszawaGame {
         } else if (treeCount < 48) {
           this.world.spawnProp('bin', cx, cz, 0, 0.4);
         }
+      }
+    }
+  }
+
+  buildCityHorizonBackdrop() {
+    if (!this.horizonGroup) return;
+    while (this.horizonGroup.children.length > 0) {
+      this.horizonGroup.remove(this.horizonGroup.children.pop());
+    }
+
+    // Derive exact playable border box from the city's actual perimeter bounds
+    const mb = this.city.mapBounds || { minX: -200, maxX: 200, minZ: -170, maxZ: 200 };
+    const bMinX = mb.minX + 6;
+    const bMaxX = mb.maxX - 6;
+    const bMinZ = mb.minZ + 6;
+    const bMaxZ = mb.maxZ - 6;
+    const ext = 320; // wide suburban belt stretching smoothly into horizon fog!
+
+    const groundMat = stdMat(0xb6b2a6, { roughness: 0.98 });
+    const greenMat = stdMat(0x567f48, { roughness: 0.96 });
+    const roadExtMat = stdMat(0x3a3f47, { roughness: 0.9 });
+    const hedgeMat = stdMat(0x3c6f33, { roughness: 0.95 });
+    const treeTopMats = [stdMat(0x417a36, { roughness: 0.9 }), stdMat(0x51913e, { roughness: 0.9 })];
+    const trunkMat = stdMat(0x6b4b32, { roughness: 0.95 });
+    const bldgMats = [
+      stdMat(0xcac3b6, { roughness: 0.85 }),
+      stdMat(0xb8c4cf, { roughness: 0.82 }),
+      stdMat(0xd4b6a0, { roughness: 0.86 }),
+      stdMat(0x9cb1c2, { roughness: 0.72 }),
+      stdMat(0xb56852, { roughness: 0.88 }),
+      stdMat(0x8a99a8, { roughness: 0.75 }),
+    ];
+    const roofMat = stdMat(0x6c4236, { roughness: 0.9 });
+    const flatRoofMat = stdMat(0x666d76, { roughness: 0.9 });
+
+    // 4 outer skirt ground slabs framing the city (never overlaps inside rivers!)
+    const skirts = [
+      { x: (bMinX + bMaxX) / 2, z: bMinZ - ext / 2, w: (bMaxX - bMinX) + ext * 2, d: ext }, // N
+      { x: (bMinX + bMaxX) / 2, z: bMaxZ + ext / 2, w: (bMaxX - bMinX) + ext * 2, d: ext }, // S
+      { x: bMinX - ext / 2, z: (bMinZ + bMaxZ) / 2, w: ext, d: bMaxZ - bMinZ },             // W
+      { x: bMaxX + ext / 2, z: (bMinZ + bMaxZ) / 2, w: ext, d: bMaxZ - bMinZ },             // E
+    ];
+    for (const s of skirts) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.d), groundMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(s.x, -0.06, s.z);
+      this.horizonGroup.add(m);
+    }
+
+    // Green suburban parkbelt strips hugging the outer edge of the city
+    const beltW = 14;
+    const belts = [
+      { x: (bMinX + bMaxX) / 2, z: bMinZ - beltW / 2 - 1, w: (bMaxX - bMinX) + 36, d: beltW },
+      { x: (bMinX + bMaxX) / 2, z: bMaxZ + beltW / 2 + 1, w: (bMaxX - bMinX) + 36, d: beltW },
+      { x: bMinX - beltW / 2 - 1, z: (bMinZ + bMaxZ) / 2, w: beltW, d: (bMaxZ - bMinZ) + 4 },
+      { x: bMaxX + beltW / 2 + 1, z: (bMinZ + bMaxZ) / 2, w: beltW, d: (bMaxZ - bMinZ) + 4 },
+    ];
+    for (const b of belts) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.d), greenMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(b.x, -0.04, b.z);
+      this.horizonGroup.add(m);
+    }
+
+    // Extend main avenues visually out past the city border into distant suburbs!
+    const roadOutLen = 220;
+    for (const r of this.city.roadsNS) {
+      const nRoad = new THREE.Mesh(new THREE.PlaneGeometry(r.width, roadOutLen), roadExtMat);
+      nRoad.rotation.x = -Math.PI / 2;
+      nRoad.position.set(r.x, -0.02, bMinZ - roadOutLen / 2);
+      this.horizonGroup.add(nRoad);
+
+      const sRoad = new THREE.Mesh(new THREE.PlaneGeometry(r.width, roadOutLen), roadExtMat);
+      sRoad.rotation.x = -Math.PI / 2;
+      sRoad.position.set(r.x, -0.02, bMaxZ + roadOutLen / 2);
+      this.horizonGroup.add(sRoad);
+    }
+    for (const r of this.city.roadsEW) {
+      const wRoad = new THREE.Mesh(new THREE.PlaneGeometry(roadOutLen, r.width), roadExtMat);
+      wRoad.rotation.x = -Math.PI / 2;
+      wRoad.position.set(bMinX - roadOutLen / 2, -0.02, r.z);
+      this.horizonGroup.add(wRoad);
+
+      const eRoad = new THREE.Mesh(new THREE.PlaneGeometry(roadOutLen, r.width), roadExtMat);
+      eRoad.rotation.x = -Math.PI / 2;
+      eRoad.position.set(bMaxX + roadOutLen / 2, -0.02, r.z);
+      this.horizonGroup.add(eRoad);
+    }
+
+    const onAnyRoadNS = (x) => this.city.roadsNS.some((r) => Math.abs(x - r.x) < r.width * 0.72 + 4);
+    const onAnyRoadEW = (z) => this.city.roadsEW.some((r) => Math.abs(z - r.z) < r.width * 0.72 + 4);
+    const inRiverSpanZ = (z) => {
+      if (this.cityId === 'bydgoszcz') return z > BYDGOSZCZ_RIVER.minZ - 4 && z < BYDGOSZCZ_RIVER.maxZ + 4;
+      if (this.city.isGenericPl && this.city.river) return z > this.city.river.minZ - 4 && z < this.city.river.maxZ + 4;
+      return false;
+    };
+    const inRiverSpanX = (x) => {
+      if (this.cityId === 'warszawa') return x > WORLD.RIVER_START_X - 4 && x < WORLD.RIVER_END_X + 4;
+      return false;
+    };
+
+    const seed = (n) => Math.abs(Math.sin((n + this.cityId.length * 17) * 91.345) * 43758.5453) % 1;
+    const addTree = (x, z, sc) => {
+      const tr = new THREE.Mesh(new THREE.BoxGeometry(0.85 * sc, 2.8 * sc, 0.85 * sc), trunkMat);
+      tr.position.set(x, 1.4 * sc, z);
+      this.horizonGroup.add(tr);
+      const cr = new THREE.Mesh(new THREE.BoxGeometry(3.8 * sc, 4.4 * sc, 3.8 * sc), treeTopMats[Math.floor(seed(x + z) * 2)]);
+      cr.position.set(x, 4.4 * sc, z);
+      this.horizonGroup.add(cr);
+    };
+    const addSilhouette = (x, z, idx) => {
+      const w = 14 + seed(idx * 3 + 1) * 18;
+      const d = 14 + seed(idx * 3 + 2) * 16;
+      const tall = seed(idx * 5 + 3) > 0.72;
+      const h = tall ? 26 + seed(idx * 7) * 26 : 9 + seed(idx * 7) * 15;
+      const mat = bldgMats[idx % bldgMats.length];
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, h / 2 - 0.1, z);
+      this.horizonGroup.add(mesh);
+
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.6, tall ? 1.4 : 2.1, d + 0.6),
+        tall ? flatRoofMat : roofMat
+      );
+      cap.position.set(x, h + (tall ? 0.6 : 0.9), z);
+      this.horizonGroup.add(cap);
+    };
+
+    // Border green hedges + tree rows + 2 concentric rings of distant Polish skyline buildings!
+    let idx = 1;
+    for (let x = bMinX - 24; x <= bMaxX + 24; x += 26) {
+      if (!inRiverSpanX(x) && !onAnyRoadNS(x)) {
+        addTree(x, bMinZ - 8, 1.0 + seed(idx) * 0.45);
+        addTree(x + 9, bMinZ - 11, 0.9 + seed(idx + 5) * 0.4);
+        addTree(x, bMaxZ + 8, 1.0 + seed(idx + 2) * 0.45);
+        addTree(x + 9, bMaxZ + 11, 0.9 + seed(idx + 7) * 0.4);
+        // Low border hedge segment so playable boundary looks intentional
+        const hN = new THREE.Mesh(new THREE.BoxGeometry(12, 1.8, 2.2), hedgeMat);
+        hN.position.set(x, 0.85, bMinZ - 2.5);
+        this.horizonGroup.add(hN);
+        const hS = new THREE.Mesh(new THREE.BoxGeometry(12, 1.8, 2.2), hedgeMat);
+        hS.position.set(x, 0.85, bMaxZ + 2.5);
+        this.horizonGroup.add(hS);
+        // Distant suburban blocks (inner & outer ring)
+        addSilhouette(x, bMinZ - 38 - seed(idx) * 18, idx++);
+        addSilhouette(x + 10, bMinZ - 88 - seed(idx + 3) * 34, idx++);
+        addSilhouette(x, bMaxZ + 38 + seed(idx + 1) * 18, idx++);
+        addSilhouette(x - 8, bMaxZ + 88 + seed(idx + 4) * 34, idx++);
+      }
+    }
+
+    for (let z = bMinZ - 24; z <= bMaxZ + 24; z += 26) {
+      if (!inRiverSpanZ(z) && !onAnyRoadEW(z)) {
+        addTree(bMinX - 8, z, 1.0 + seed(idx) * 0.45);
+        addTree(bMinX - 11, z + 9, 0.9 + seed(idx + 4) * 0.4);
+        addTree(bMaxX + 8, z, 1.0 + seed(idx + 2) * 0.45);
+        addTree(bMaxX + 11, z + 9, 0.9 + seed(idx + 6) * 0.4);
+        const hW = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.8, 12), hedgeMat);
+        hW.position.set(bMinX - 2.5, 0.85, z);
+        this.horizonGroup.add(hW);
+        const hE = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.8, 12), hedgeMat);
+        hE.position.set(bMaxX + 2.5, 0.85, z);
+        this.horizonGroup.add(hE);
+        addSilhouette(bMinX - 38 - seed(idx) * 18, z, idx++);
+        addSilhouette(bMinX - 88 - seed(idx + 2) * 34, z + 10, idx++);
+        addSilhouette(bMaxX + 38 + seed(idx + 1) * 18, z, idx++);
+        addSilhouette(bMaxX + 88 + seed(idx + 4) * 34, z - 8, idx++);
       }
     }
   }

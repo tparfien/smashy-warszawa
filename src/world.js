@@ -1,6 +1,6 @@
 import * as THREE from '../libs/three.module.js';
-import { WORLD, ROADS_NS, ROADS_EW, ROUNDABOUTS, BRIDGE, COLORS } from './constants.js?v=9';
-import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=9';
+import { WORLD, ROADS_NS, ROADS_EW, ROUNDABOUTS, BRIDGE, COLORS } from './constants.js?v=10';
+import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=10';
 import {
   getKamienicaMaterial,
   getMDMMaterial,
@@ -12,7 +12,7 @@ import {
   getPlazaTileMaterial,
   getAsphaltMaterial,
   getWaterMaterial,
-} from './textures.js?v=9';
+} from './textures.js?v=10';
 
 export class WarsawWorld {
   constructor(scene) {
