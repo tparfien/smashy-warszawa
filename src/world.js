@@ -1,6 +1,6 @@
 import * as THREE from '../libs/three.module.js';
-import { WORLD, ROADS_NS, ROADS_EW, ROUNDABOUTS, BRIDGE, COLORS } from './constants.js?v=4';
-import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=4';
+import { WORLD, ROADS_NS, ROADS_EW, ROUNDABOUTS, BRIDGE, COLORS } from './constants.js?v=5';
+import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=5';
 import {
   getKamienicaMaterial,
   getMDMMaterial,
@@ -11,7 +11,7 @@ import {
   getShopArcadeMaterial,
   getPlazaTileMaterial,
   getAsphaltMaterial,
-} from './textures.js?v=4';
+} from './textures.js?v=5';
 
 export class WarsawWorld {
   constructor(scene) {
@@ -225,8 +225,22 @@ export class WarsawWorld {
       this.waterMeshes.push(strip);
     }
 
-    // Bulwary Wiślane stepped concrete quay along West bank
+    // Bulwary Wiślane stepped concrete quay + FULL safety guardrails along West bank (safe beginner city!)
     addBox(this.scene, 10, 0.55, 620, WORLD.RIVER_START_X - 5, -0.25, 15, 0xd4cbb8, { castShadow: false });
+    const bridgeNorthEnd = BRIDGE.z - BRIDGE.width / 2 - 2;
+    const bridgeSouthStart = BRIDGE.z + BRIDGE.width / 2 + 2;
+    // North quay wall & steel rail
+    const nLen = bridgeNorthEnd - (-210);
+    const nCZ = -210 + nLen / 2;
+    addBox(this.scene, 1.3, 1.45, nLen, WORLD.RIVER_START_X - 0.8, 0.72, nCZ, 0xd2cab9);
+    addBox(this.scene, 1.5, 0.28, nLen, WORLD.RIVER_START_X - 0.8, 1.52, nCZ, 0x3f4752);
+    this.addAABB(WORLD.RIVER_START_X - 0.8, nCZ, 1.9, nLen, 'bridge_rail');
+    // South quay wall & steel rail
+    const sLen = 250 - bridgeSouthStart;
+    const sCZ = bridgeSouthStart + sLen / 2;
+    addBox(this.scene, 1.3, 1.45, sLen, WORLD.RIVER_START_X - 0.8, 0.72, sCZ, 0xd2cab9);
+    addBox(this.scene, 1.5, 0.28, sLen, WORLD.RIVER_START_X - 0.8, 1.52, sCZ, 0x3f4752);
+    this.addAABB(WORLD.RIVER_START_X - 0.8, sCZ, 1.9, sLen, 'bridge_rail');
     // Sandy riverside beach strips (Plaża nad Wisłą feel)
     addBox(this.scene, 6, 0.4, 65, WORLD.RIVER_START_X - 1.5, -1.1, -20, COLORS.sand, { castShadow: false });
     addBox(this.scene, 6, 0.4, 60, WORLD.RIVER_START_X - 1.5, -1.1, 160, COLORS.sand, { castShadow: false });

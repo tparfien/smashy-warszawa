@@ -1,12 +1,12 @@
 import * as THREE from '../libs/three.module.js';
-import { COLORS } from './constants.js?v=4';
-import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=4';
+import { COLORS } from './constants.js?v=5';
+import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=5';
 import {
   getKamienicaMaterial,
   getGlassTowerMaterial,
   getPlazaTileMaterial,
   getAsphaltMaterial,
-} from './textures.js?v=4';
+} from './textures.js?v=5';
 
 // Modular 3D Polish City World builder for Kraków, Wrocław, Toruń, and Gdańsk
 // Follows the exact same strict Y-layer stack as Warszawa & Bydgoszcz (zero z-fighting!)
@@ -58,7 +58,7 @@ export class PolishCityWorld {
 
   buildGroundAndRoads() {
     const rv = this.cfg.river;
-    const sidewalkMat = getPlazaTileMaterial(0xc8c0b2, 0xaaa294);
+    const sidewalkMat = getPlazaTileMaterial(0xd2cbc0, 18, 14);
     const asphaltMat = getAsphaltMaterial();
     const markMat = stdMat(COLORS.laneMark, { roughness: 0.72 });
     const railMat = stdMat(COLORS.tramTrack, { roughness: 0.4, metalness: 0.62 });
@@ -162,9 +162,24 @@ export class PolishCityWorld {
       this.waterMeshes.push(strip);
     }
 
-    // Quay walls
+    // Quay walls + selective safety guardrails (Kraków protects west riverfront; harder cities stay open!)
     addBox(this.root, 460, 2.2, 2.2, 0, -0.7, rv.minZ, 0x9b9284, { castShadow: false });
     addBox(this.root, 460, 2.2, 2.2, 0, -0.7, rv.maxZ, 0x9b9284, { castShadow: false });
+    if (this.cfg.riverGuardrails === 'partial') {
+      const guardedSpans = [
+        [-130, -75],
+        [-52, -12],
+      ];
+      for (const [x1, x2] of guardedSpans) {
+        const w = x2 - x1;
+        const cx = (x1 + x2) / 2;
+        for (const qz of [rv.minZ - 0.5, rv.maxZ + 0.5]) {
+          addBox(this.root, w, 1.3, 0.9, cx, 0.65, qz, 0xd0c9bc);
+          addBox(this.root, w, 0.25, 1.05, cx, 1.38, qz, 0x454c56);
+          this.addAABB(cx, qz, w, 1.4, 'bridge_rail');
+        }
+      }
+    }
 
     // Bridges with stone parapets
     const asphaltMat = getAsphaltMaterial();
@@ -181,16 +196,16 @@ export class PolishCityWorld {
         this.addAABB(rx, riverCZ, 1.5, riverD + 2, 'bridge_rail');
       }
 
-      // Signature Most Grunwaldzki suspension pylons on Wrocław's east bridge!
-      if (this.cityId === 'wroclaw' && bi === 2) {
+      // Signature Most Grunwaldzki suspension pylons on Wrocław's east bridge (x = 70, index 3)!
+      if (this.cityId === 'wroclaw' && bi === 3) {
         for (const pz of [rv.minZ + 4, rv.maxZ - 4]) {
           addBox(this.root, 2.2, 16, 2.6, br.x - br.width / 2 - 0.8, 8.0, pz, 0x9e8c70);
           addBox(this.root, 2.2, 16, 2.6, br.x + br.width / 2 + 0.8, 8.0, pz, 0x9e8c70);
           addBox(this.root, br.width + 4.2, 2.8, 2.6, br.x, 14.2, pz, 0x8d7a60);
         }
       }
-      // Classic lamp posts on Gdańsk/Kraków/Toruń bridges
-      if (bi === 1) {
+      // Classic lamp posts on Gdańsk/Kraków/Toruń center bridge (x = 0, index 2)
+      if (bi === 2) {
         for (const zOff of [-10, 10]) {
           for (const side of [-1, 1]) {
             addBox(this.root, 0.3, 4.2, 0.3, br.x + side * (br.width / 2 + 0.6), 3.1, riverCZ + zOff, 0x2c323a);
@@ -272,7 +287,7 @@ export class PolishCityWorld {
       const d = p.maxZ - p.minZ;
       const cx = (p.minX + p.maxX) / 2;
       const cz = (p.minZ + p.maxZ) / 2;
-      const plaza = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), getPlazaTileMaterial(0xd8cfc0, 0xbab09f));
+      const plaza = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), getPlazaTileMaterial(0xd8d0c2, 6, 6));
       plaza.position.set(cx, 0.02, cz); // top = 0.04
       plaza.receiveShadow = true;
       this.root.add(plaza);

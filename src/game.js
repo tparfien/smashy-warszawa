@@ -14,8 +14,8 @@ import {
   CITY_CONFIGS,
   CITY_ORDER,
   BYDGOSZCZ_RIVER,
-} from './constants.js?v=4';
-import { SoundEngine } from './audio.js?v=4';
+} from './constants.js?v=5';
+import { SoundEngine } from './audio.js?v=5';
 import {
   createPlayerVehicleMesh,
   createPoliceCarMesh,
@@ -27,17 +27,17 @@ import {
   createWarsawTramMesh,
   createPickupMesh,
   stdMat,
-} from './models.js?v=4';
-import { WarsawWorld } from './world.js?v=4';
-import { BydgoszczWorld } from './bydgoszcz.js?v=4';
-import { PolishCityWorld } from './cities_pl.js?v=4';
+} from './models.js?v=5';
+import { WarsawWorld } from './world.js?v=5';
+import { BydgoszczWorld } from './bydgoszcz.js?v=5';
+import { PolishCityWorld } from './cities_pl.js?v=5';
 import {
   haptic,
   getSafePixelRatio,
   initNativeShell,
   loadNativeSave,
   saveNativeValue,
-} from './native.js?v=4';
+} from './native.js?v=5';
 
 const SAVE_KEY = 'smashy_warszawa_save_v1';
 
@@ -221,9 +221,37 @@ export class SmashyWarszawaGame {
 
   getCitySave(cityId = this.cityId) {
     if (!this.save.cities[cityId]) {
-      this.save.cities[cityId] = { collapsedKeys: [], mainDestroyed: false, completed: false };
+      this.save.cities[cityId] = {
+        collapsedKeys: [],
+        mainDestroyed: false,
+        completed: false,
+        coins: 0,
+        unlocked: ['maluch'],
+        selectedVehicleId: 'maluch',
+        upgrades: {},
+      };
     }
     return this.save.cities[cityId];
+  }
+
+  saveCurrentCityGarage() {
+    const cs = this.getCitySave(this.cityId);
+    cs.coins = Math.max(0, this.save.totalCoins);
+    cs.unlocked = Array.isArray(this.save.unlocked) ? [...this.save.unlocked] : ['maluch'];
+    cs.selectedVehicleId = this.selectedVehicleId || 'maluch';
+    cs.upgrades = JSON.parse(JSON.stringify(this.save.upgrades || {}));
+  }
+
+  loadCityGarage(cityId) {
+    const cs = this.getCitySave(cityId);
+    this.save.totalCoins = typeof cs.coins === 'number' ? cs.coins : 0;
+    this.runCoins = 0;
+    this.save.unlocked = Array.isArray(cs.unlocked) && cs.unlocked.length > 0 ? [...cs.unlocked] : ['maluch'];
+    if (!this.save.unlocked.includes('maluch')) this.save.unlocked.unshift('maluch');
+    this.selectedVehicleId = this.save.unlocked.includes(cs.selectedVehicleId) ? cs.selectedVehicleId : 'maluch';
+    this.save.selectedVehicleId = this.selectedVehicleId;
+    this.save.upgrades = cs.upgrades && typeof cs.upgrades === 'object' ? JSON.parse(JSON.stringify(cs.upgrades)) : {};
+    this.toastedVehicles = new Set(this.save.unlocked);
   }
 
   createCityWorld(cityId) {
@@ -255,6 +283,9 @@ export class SmashyWarszawaGame {
   }
 
   persistSave() {
+    if (this.cityId && this.save.cities) {
+      this.saveCurrentCityGarage();
+    }
     const json = JSON.stringify(this.save);
     try {
       localStorage.setItem(SAVE_KEY, json);
@@ -411,7 +442,10 @@ export class SmashyWarszawaGame {
     const titleEl = document.getElementById('game-title');
     if (titleEl) titleEl.innerHTML = `SMASHY <span>${c.label}</span>`;
     const badgeEl = document.getElementById('city-badge-text');
-    if (badgeEl) badgeEl.textContent = c.badge;
+    if (badgeEl) {
+      const diffTxt = c.difficulty ? ` • ${c.difficulty.label}` : '';
+      badgeEl.textContent = `${c.badge}${diffTxt}`;
+    }
     const subEl = document.getElementById('city-subtitle');
     if (subEl) subEl.textContent = c.subtitle;
     const mmLabel = document.getElementById('minimap-city-label');
@@ -448,9 +482,12 @@ export class SmashyWarszawaGame {
       return;
     }
     if (this.cityId === cityId && this.world) return;
+    // Save outgoing city's garage & load incoming city's own garage (fresh Maluch 126p + 0 zł in new cities!)
+    this.saveCurrentCityGarage();
     this.cityId = cityId;
     this.city = CITY_CONFIGS[cityId];
     this.save.cityId = cityId;
+    this.loadCityGarage(cityId);
     this.persistSave();
 
     // Cleanly tear down old city world & trams and rebuild new city!
@@ -638,23 +675,24 @@ export class SmashyWarszawaGame {
   spawnEnemy(type, x, z) {
     let built;
     let maxHp, maxSpeed, mass, r;
+    const spdMul = this.city.difficulty?.speedMult ?? 1.0;
     if (type === 'police') {
       built = createPoliceCarMesh();
       maxHp = 65;
-      maxSpeed = 32 + this.wantedStars * 1.6;
+      maxSpeed = (32 + this.wantedStars * 1.6) * spdMul;
       mass = 1.25;
       r = 1.38;
     } else if (type === 'swat') {
       built = createSwatVanMesh();
       maxHp = 135;
-      maxSpeed = 29 + this.wantedStars * 1.2;
+      maxSpeed = (29 + this.wantedStars * 1.2) * spdMul;
       mass = 2.6;
       r = 1.72;
     } else {
       // Tank
       built = createTankMesh();
       maxHp = 400;
-      maxSpeed = 16;
+      maxSpeed = 16 * Math.min(1.2, spdMul);
       mass = 12;
       r = 2.6;
     }
@@ -879,16 +917,15 @@ export class SmashyWarszawaGame {
     this.initCivilianTraffic();
     this.initPickups();
 
-    // Spawn 2 initial Polish Police cars inside Zone 1 behind the player!
-    if (this.cityId === 'bydgoszcz') {
-      this.spawnEnemy('police', 0, 146);
-      this.spawnEnemy('police', 46, 118);
-    } else if (this.cityId === 'warszawa') {
-      this.spawnEnemy('police', 0, 134);
-      this.spawnEnemy('police', -48, 128);
-    } else {
-      this.spawnEnemy('police', 0, 148);
-      this.spawnEnemy('police', -46, 112);
+    // Spawn initial Police cars scaled to city difficulty!
+    const initCount = this.city.difficulty?.startPolice ?? 2;
+    const spots = this.cityId === 'bydgoszcz'
+      ? [[0, 146], [46, 118], [-48, 118], [74, 142]]
+      : this.cityId === 'warszawa'
+        ? [[0, 134], [-48, 128], [48, 128], [0, 165]]
+        : [[0, 148], [-46, 112], [46, 112], [0, 168]];
+    for (let i = 0; i < Math.min(initCount, spots.length); i++) {
+      this.spawnEnemy('police', spots[i][0], spots[i][1]);
     }
 
     this.showBanner('★ POŚCIG ROZPOCZĘTY!', '#ffd026');
@@ -1464,7 +1501,7 @@ export class SmashyWarszawaGame {
 
   updatePlaying(dt) {
     this.runTime += dt;
-    this.wantedHeat += dt; // steady +1 heat/sec independent of score combo!
+    this.wantedHeat += dt * (this.city.difficulty?.heatMult ?? 1.0); // scaled by city difficulty!
     this.addScore(dt * 12, false);
 
     if (this.comboTimer > 0) {
@@ -3401,16 +3438,17 @@ export class SmashyWarszawaGame {
     this.destructibles = [];
     this.streetRubble = [];
 
+    const hpMul = this.city.difficulty?.hpMult ?? 1.0;
     const hpTable = {
-      building: 110,
-      biedronka: 105,
-      rotunda: 150,
-      mdm: 155,
-      dworzec: 155,
-      zlote_tarasy: 165,
-      novotel: 205,
-      skyscraper: 205,
-      pkin: 280,
+      building: Math.round(110 * hpMul),
+      biedronka: Math.round(105 * hpMul),
+      rotunda: Math.round(150 * hpMul),
+      mdm: Math.round(155 * hpMul),
+      dworzec: Math.round(155 * hpMul),
+      zlote_tarasy: Math.round(165 * hpMul),
+      novotel: Math.round(205 * hpMul),
+      skyscraper: Math.round(205 * hpMul),
+      pkin: Math.round(280 * hpMul),
     };
 
     const wGroup = this.world.root || this.world.scene;
@@ -4087,11 +4125,22 @@ export class SmashyWarszawaGame {
   }
 
   resetCurrentCityProgress() {
-    this.save.cities[this.cityId] = { collapsedKeys: [], mainDestroyed: false, completed: false };
+    this.save.cities[this.cityId] = {
+      collapsedKeys: [],
+      mainDestroyed: false,
+      completed: false,
+      coins: 0,
+      unlocked: ['maluch'],
+      selectedVehicleId: 'maluch',
+      upgrades: {},
+    };
+    this.loadCityGarage(this.cityId);
     this.persistSave();
     this.resetBuildings(false);
+    this.initPlayer(this.selectedVehicleId);
     this.exitOpen = false;
     this.applyCityBranding();
+    this.renderGarageUI();
     this.updateHUD();
   }
 
@@ -4418,10 +4467,25 @@ export class SmashyWarszawaGame {
     const bonus = 250;
     this.save.totalCoins += this.runCoins + bonus;
     this.runCoins = 0;
+    this.saveCurrentCityGarage();
 
     const nextId = this.city.nextCity;
-    if (nextId && CITY_CONFIGS[nextId] && !this.save.unlockedCities.includes(nextId)) {
-      this.save.unlockedCities.push(nextId);
+    if (nextId && CITY_CONFIGS[nextId]) {
+      if (!this.save.unlockedCities.includes(nextId)) {
+        this.save.unlockedCities.push(nextId);
+      }
+      // Always start a newly conquered next city fresh: Maluch 126p + 0 zł!
+      if (!this.save.cities[nextId]?.completed) {
+        this.save.cities[nextId] = {
+          collapsedKeys: [],
+          mainDestroyed: false,
+          completed: false,
+          coins: 0,
+          unlocked: ['maluch'],
+          selectedVehicleId: 'maluch',
+          upgrades: {},
+        };
+      }
     }
     this.persistSave();
 
@@ -4430,7 +4494,9 @@ export class SmashyWarszawaGame {
       ? `${this.city.label} ZBURZONA!`
       : '🏆 CAŁA POLSKA ZBURZONA!';
     document.getElementById('vic-destroyed').textContent = `${st.destroyed}/${st.total}`;
-    document.getElementById('vic-bonus').textContent = `+${bonus} zł`;
+    document.getElementById('vic-bonus').textContent = nextId
+      ? `Nowy start: Maluch • 0 zł`
+      : `+${bonus} zł`;
     document.getElementById('vic-time').textContent = this.formatTime(this.runTime);
     document.getElementById('vic-score').textContent = Math.floor(this.score).toLocaleString('pl-PL');
     const nextBtn = document.getElementById('btn-next-city');

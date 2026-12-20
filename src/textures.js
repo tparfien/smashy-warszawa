@@ -436,31 +436,61 @@ export function getShopArcadeMaterial(hexAccent = 0x3b3d42, repeatX = 1) {
   return mat;
 }
 
-// Tiled Warsaw stone sidewalk & granite plaza texture
+// Smooth, natural sunlit urban stone/concrete sidewalk & plaza texture (no harsh square grid!)
 export function getPlazaTileMaterial(hexBase = 0xd8d1c2, repeatX = 6, repeatY = 12) {
-  const key = `plaza_${hexBase}_${repeatX}_${repeatY}`;
+  const safeRX = Number.isFinite(repeatX) && repeatX > 0 && repeatX <= 80 ? repeatX : 10;
+  const safeRY = Number.isFinite(repeatY) && repeatY > 0 && repeatY <= 80 ? repeatY : 10;
+  const key = `plaza_v2_${hexBase}_${safeRX}_${safeRY}`;
   if (texCache.has(key)) return texCache.get(key);
 
-  const { c, ctx } = makeCanvas(128, 128);
+  const { c, ctx } = makeCanvas(256, 256);
   const rand = mulberry32(hexBase);
   ctx.fillStyle = '#' + hexBase.toString(16).padStart(6, '0');
-  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillRect(0, 0, 256, 256);
 
-  const tile = 32;
-  for (let y = 0; y < 128; y += tile) {
-    for (let x = 0; x < 128; x += tile) {
-      const shade = (rand() - 0.5) * 14;
-      ctx.fillStyle = shade > 0 ? `rgba(255,255,255,${shade / 255})` : `rgba(30,25,20,${-shade / 255})`;
-      ctx.fillRect(x + 1, y + 1, tile - 2, tile - 2);
-      ctx.strokeStyle = 'rgba(70,65,58,0.18)';
-      ctx.strokeRect(x + 0.5, y + 0.5, tile - 1, tile - 1);
+  // Soft organic tonal variation clouds (breaks up flatness without checkerboard look)
+  for (let i = 0; i < 48; i++) {
+    const x = rand() * 256;
+    const y = rand() * 256;
+    const r = 18 + rand() * 34;
+    const light = rand() > 0.5;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, light ? 'rgba(255,252,245,0.08)' : 'rgba(65,58,50,0.07)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+
+  // Fine mineral granite speckle
+  for (let i = 0; i < 1100; i++) {
+    const v = rand();
+    ctx.fillStyle = v > 0.55 ? 'rgba(255,255,255,0.055)' : 'rgba(55,50,42,0.055)';
+    ctx.fillRect(rand() * 256, rand() * 256, 2, 2);
+  }
+
+  // Ultra-subtle paving seams (barely perceptible, never chunky dark squares)
+  ctx.strokeStyle = 'rgba(85,78,68,0.055)';
+  ctx.lineWidth = 1;
+  for (let y = 0; y < 256; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(256, y + 0.5);
+    ctx.stroke();
+  }
+  for (let y = 0; y < 256; y += 64) {
+    const off = (y / 64) % 2 === 0 ? 0 : 32;
+    for (let x = off; x < 256; x += 64) {
+      ctx.beginPath();
+      ctx.moveTo(x + 0.5, y);
+      ctx.lineTo(x + 0.5, y + 64);
+      ctx.stroke();
     }
   }
 
   const mat = new THREE.MeshStandardMaterial({
-    map: finalizeTex(c, repeatX, repeatY),
-    roughness: 0.9,
-    metalness: 0.02,
+    map: finalizeTex(c, safeRX, safeRY),
+    roughness: 0.94,
+    metalness: 0.01,
   });
   texCache.set(key, mat);
   return mat;
