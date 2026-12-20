@@ -14,8 +14,8 @@ import {
   CITY_CONFIGS,
   CITY_ORDER,
   BYDGOSZCZ_RIVER,
-} from './constants.js?v=6';
-import { SoundEngine } from './audio.js?v=6';
+} from './constants.js?v=7';
+import { SoundEngine } from './audio.js?v=7';
 import {
   createPlayerVehicleMesh,
   createPoliceCarMesh,
@@ -27,17 +27,17 @@ import {
   createWarsawTramMesh,
   createPickupMesh,
   stdMat,
-} from './models.js?v=6';
-import { WarsawWorld } from './world.js?v=6';
-import { BydgoszczWorld } from './bydgoszcz.js?v=6';
-import { PolishCityWorld } from './cities_pl.js?v=6';
+} from './models.js?v=7';
+import { WarsawWorld } from './world.js?v=7';
+import { BydgoszczWorld } from './bydgoszcz.js?v=7';
+import { PolishCityWorld } from './cities_pl.js?v=7';
 import {
   haptic,
   getSafePixelRatio,
   initNativeShell,
   loadNativeSave,
   saveNativeValue,
-} from './native.js?v=6';
+} from './native.js?v=7';
 
 const SAVE_KEY = 'smashy_warszawa_save_v1';
 
@@ -4345,10 +4345,16 @@ export class SmashyWarszawaGame {
       this.landmarkBeacon = lBeam;
     }
 
-    // 4. Floating 3D GPS direction arrow hovering around the player vehicle
-    const arrowGeo = new THREE.ConeGeometry(1.15, 3.0, 4);
+    // 4. Subtle, sleek floating GPS chevron around the player vehicle
+    const arrowGeo = new THREE.ConeGeometry(0.58, 1.38, 3);
     arrowGeo.rotateX(Math.PI / 2);
-    const arrowMat = stdMat(0x38bdf8, { emissive: 0x38bdf8, emissiveIntensity: 0.9 });
+    arrowGeo.scale(1.0, 0.32, 1.0);
+    const arrowMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+    });
     this.gpsArrow = new THREE.Mesh(arrowGeo, arrowMat);
     this.gpsArrow.visible = false;
     this.objectivesGroup.add(this.gpsArrow);
@@ -4460,13 +4466,13 @@ export class SmashyWarszawaGame {
         if (this.gpsArrow.visible) {
           const ang = Math.atan2(target.x - p.x, target.z - p.z);
           this.gpsArrow.position.set(
-            p.x + Math.sin(ang) * 6.5,
-            (p.isPlane ? p.y - 1.5 : 3.2) + Math.sin(this.time * 5) * 0.35,
-            p.z + Math.cos(ang) * 6.5
+            p.x + Math.sin(ang) * 5.2,
+            (p.isPlane ? p.y - 1.2 : 1.75) + Math.sin(this.time * 4) * 0.14,
+            p.z + Math.cos(ang) * 5.2
           );
           this.gpsArrow.rotation.y = ang;
           this.gpsArrow.material.color.setHex(col);
-          this.gpsArrow.material.emissive.setHex(col);
+          this.gpsArrow.material.opacity = this.exitOpen ? 0.68 : 0.48;
         }
       } else {
         this.gpsArrow.visible = false;
