@@ -1,12 +1,12 @@
 import * as THREE from '../libs/three.module.js';
-import { COLORS } from './constants.js?v=5';
-import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=5';
+import { COLORS } from './constants.js?v=6';
+import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=6';
 import {
   getKamienicaMaterial,
   getGlassTowerMaterial,
   getPlazaTileMaterial,
   getAsphaltMaterial,
-} from './textures.js?v=5';
+} from './textures.js?v=6';
 
 // Modular 3D Polish City World builder for Kraków, Wrocław, Toruń, and Gdańsk
 // Follows the exact same strict Y-layer stack as Warszawa & Bydgoszcz (zero z-fighting!)

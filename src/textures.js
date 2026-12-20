@@ -436,61 +436,76 @@ export function getShopArcadeMaterial(hexAccent = 0x3b3d42, repeatX = 1) {
   return mat;
 }
 
-// Smooth, natural sunlit urban stone/concrete sidewalk & plaza texture (no harsh square grid!)
+// Realistic European stone/granite sidewalk pavers (kostka/płyty brukowe z subtelnym mchem i fugami)
 export function getPlazaTileMaterial(hexBase = 0xd8d1c2, repeatX = 6, repeatY = 12) {
-  const safeRX = Number.isFinite(repeatX) && repeatX > 0 && repeatX <= 80 ? repeatX : 10;
-  const safeRY = Number.isFinite(repeatY) && repeatY > 0 && repeatY <= 80 ? repeatY : 10;
-  const key = `plaza_v2_${hexBase}_${safeRX}_${safeRY}`;
+  const safeRX = Number.isFinite(repeatX) && repeatX > 0 && repeatX <= 80 ? repeatX : 12;
+  const safeRY = Number.isFinite(repeatY) && repeatY > 0 && repeatY <= 80 ? repeatY : 12;
+  const key = `plaza_v3_${hexBase}_${safeRX}_${safeRY}`;
   if (texCache.has(key)) return texCache.get(key);
 
-  const { c, ctx } = makeCanvas(256, 256);
-  const rand = mulberry32(hexBase);
-  ctx.fillStyle = '#' + hexBase.toString(16).padStart(6, '0');
-  ctx.fillRect(0, 0, 256, 256);
+  const size = 256;
+  const { c, ctx } = makeCanvas(size, size);
+  const rand = mulberry32(hexBase + 13);
 
-  // Soft organic tonal variation clouds (breaks up flatness without checkerboard look)
-  for (let i = 0; i < 48; i++) {
-    const x = rand() * 256;
-    const y = rand() * 256;
-    const r = 18 + rand() * 34;
-    const light = rand() > 0.5;
-    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-    g.addColorStop(0, light ? 'rgba(255,252,245,0.08)' : 'rgba(65,58,50,0.07)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
-  }
+  // Warm stone mortar base
+  ctx.fillStyle = '#8b8378';
+  ctx.fillRect(0, 0, size, size);
 
-  // Fine mineral granite speckle
-  for (let i = 0; i < 1100; i++) {
-    const v = rand();
-    ctx.fillStyle = v > 0.55 ? 'rgba(255,255,255,0.055)' : 'rgba(55,50,42,0.055)';
-    ctx.fillRect(rand() * 256, rand() * 256, 2, 2);
-  }
+  const baseCol = new THREE.Color(hexBase);
+  const br = Math.round(baseCol.r * 255);
+  const bg = Math.round(baseCol.g * 255);
+  const bb = Math.round(baseCol.b * 255);
 
-  // Ultra-subtle paving seams (barely perceptible, never chunky dark squares)
-  ctx.strokeStyle = 'rgba(85,78,68,0.055)';
-  ctx.lineWidth = 1;
-  for (let y = 0; y < 256; y += 64) {
-    ctx.beginPath();
-    ctx.moveTo(0, y + 0.5);
-    ctx.lineTo(256, y + 0.5);
-    ctx.stroke();
-  }
-  for (let y = 0; y < 256; y += 64) {
-    const off = (y / 64) % 2 === 0 ? 0 : 32;
-    for (let x = off; x < 256; x += 64) {
-      ctx.beginPath();
-      ctx.moveTo(x + 0.5, y);
-      ctx.lineTo(x + 0.5, y + 64);
-      ctx.stroke();
+  // Running-bond rectangular stone pavers with organic tonal variation & bevel highlights
+  const rowH = 16;
+  const colW = 32;
+  for (let row = 0; row < size / rowH; row++) {
+    const y = row * rowH;
+    const xOff = (row % 2) * (colW / 2);
+    for (let x = -colW; x < size + colW; x += colW) {
+      const px = x + xOff;
+      const shift = Math.round((rand() - 0.5) * 24);
+      const warm = Math.round((rand() - 0.5) * 10);
+      const r = Math.max(0, Math.min(255, br + shift + warm));
+      const g = Math.max(0, Math.min(255, bg + shift));
+      const b = Math.max(0, Math.min(255, bb + shift - warm));
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(px + 1, y + 1, colW - 2, rowH - 2);
+
+      // Subtle sunlit top-left bevel + bottom-right shade
+      ctx.fillStyle = 'rgba(255,252,244,0.16)';
+      ctx.fillRect(px + 1, y + 1, colW - 2, 1.5);
+      ctx.fillStyle = 'rgba(55,48,40,0.12)';
+      ctx.fillRect(px + 1, y + rowH - 2.5, colW - 2, 1.5);
+
+      // Occasional tiny moss tint inside mortar corner
+      if (rand() < 0.08) {
+        ctx.fillStyle = 'rgba(78,128,62,0.34)';
+        ctx.fillRect(px + 1, y + 1, 3 + rand() * 5, 2);
+      }
     }
+  }
+
+  // Fine mineral granite grain + subtle weathering clouds
+  for (let i = 0; i < 1600; i++) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(50,45,38,0.07)';
+    ctx.fillRect(rand() * size, rand() * size, 1.5, 1.5);
+  }
+  for (let i = 0; i < 20; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const rad = 14 + rand() * 28;
+    const gr = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+    gr.addColorStop(0, rand() > 0.5 ? 'rgba(255,250,240,0.09)' : 'rgba(70,64,54,0.09)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
   }
 
   const mat = new THREE.MeshStandardMaterial({
     map: finalizeTex(c, safeRX, safeRY),
-    roughness: 0.94,
-    metalness: 0.01,
+    roughness: 0.92,
+    metalness: 0.02,
   });
   texCache.set(key, mat);
   return mat;

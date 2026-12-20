@@ -1,5 +1,5 @@
 import * as THREE from '../libs/three.module.js';
-import { COLORS } from './constants.js?v=5';
+import { COLORS } from './constants.js?v=6';
 
 // Shared geometry & material cache helpers
 const matCache = new Map();

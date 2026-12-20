@@ -14,8 +14,8 @@ import {
   CITY_CONFIGS,
   CITY_ORDER,
   BYDGOSZCZ_RIVER,
-} from './constants.js?v=5';
-import { SoundEngine } from './audio.js?v=5';
+} from './constants.js?v=6';
+import { SoundEngine } from './audio.js?v=6';
 import {
   createPlayerVehicleMesh,
   createPoliceCarMesh,
@@ -27,17 +27,17 @@ import {
   createWarsawTramMesh,
   createPickupMesh,
   stdMat,
-} from './models.js?v=5';
-import { WarsawWorld } from './world.js?v=5';
-import { BydgoszczWorld } from './bydgoszcz.js?v=5';
-import { PolishCityWorld } from './cities_pl.js?v=5';
+} from './models.js?v=6';
+import { WarsawWorld } from './world.js?v=6';
+import { BydgoszczWorld } from './bydgoszcz.js?v=6';
+import { PolishCityWorld } from './cities_pl.js?v=6';
 import {
   haptic,
   getSafePixelRatio,
   initNativeShell,
   loadNativeSave,
   saveNativeValue,
-} from './native.js?v=5';
+} from './native.js?v=6';
 
 const SAVE_KEY = 'smashy_warszawa_save_v1';
 
@@ -148,8 +148,11 @@ export class SmashyWarszawaGame {
     this.initScene();
     this.rubbleGroup = new THREE.Group();
     this.scene.add(this.rubbleGroup);
+    this.sidewalkGroup = new THREE.Group();
+    this.scene.add(this.sidewalkGroup);
     this.world = this.createCityWorld(this.cityId);
     this.attachDestructibleBuildings(true);
+    this.populateSidewalkDetails();
     this.buildCityObjectives3D();
     this.initTrams();
     this.initCivilianTraffic();
@@ -496,6 +499,7 @@ export class SmashyWarszawaGame {
     if (this.world && this.world.dispose) this.world.dispose();
     this.world = this.createCityWorld(cityId);
     this.attachDestructibleBuildings(true);
+    this.populateSidewalkDetails();
     this.buildCityObjectives3D();
 
     for (const tr of this.trams) this.scene.remove(tr.mesh);
@@ -4142,6 +4146,137 @@ export class SmashyWarszawaGame {
     this.applyCityBranding();
     this.renderGarageUI();
     this.updateHUD();
+  }
+
+  populateSidewalkDetails() {
+    if (!this.sidewalkGroup) return;
+    while (this.sidewalkGroup.children.length > 0) {
+      this.sidewalkGroup.remove(this.sidewalkGroup.children.pop());
+    }
+
+    const curbMat = stdMat(0xc8c1b4, { roughness: 0.9 });
+    const grassMat = stdMat(0x568c44, { roughness: 0.95 });
+    const bushMats = [
+      stdMat(0x3f7b34, { roughness: 0.92 }),
+      stdMat(0x4f943f, { roughness: 0.92 }),
+    ];
+    const flowerMats = [
+      stdMat(0xffd026, { roughness: 0.8 }),
+      stdMat(0xe84a5f, { roughness: 0.8 }),
+      stdMat(0xffffff, { roughness: 0.8 }),
+    ];
+
+    const isClearOfRoadsAndWater = (x, z, pad = 2.0) => {
+      if (this.isPointInRiver(x, z)) return false;
+      for (const r of this.city.roadsNS) {
+        if (z > r.minZ - pad && z < r.maxZ + pad && Math.abs(x - r.x) < r.width / 2 + pad) return false;
+      }
+      for (const r of this.city.roadsEW) {
+        if (x > r.minX - pad && x < r.maxX + pad && Math.abs(z - r.z) < r.width / 2 + pad) return false;
+      }
+      for (const rb of this.city.roundabouts || []) {
+        if (Math.hypot(x - rb.x, z - rb.z) < rb.outerRadius + pad) return false;
+      }
+      if (this.city.salon && Math.hypot(x - this.city.salon.x, z - this.city.salon.z) < this.city.salon.r + 3.5) {
+        return false;
+      }
+      return true;
+    };
+
+    const isPropSpotFree = (x, z, minDist = 4.2) => {
+      if (!isClearOfRoadsAndWater(x, z, 2.2)) return false;
+      if (this.pointInBuilding(x, z, 1.8)) return false;
+      for (const pr of this.world.props || []) {
+        if (Math.hypot(pr.x - x, pr.z - z) < minDist) return false;
+      }
+      return true;
+    };
+
+    // Place rich sidewalk grass strips, planters with flowers, leafy trees, benches & lamps around buildings!
+    let planterCount = 0;
+    let treeCount = 0;
+    const seedPick = (n) => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+
+    for (let bi = 0; bi < this.destructibles.length; bi++) {
+      const dest = this.destructibles[bi];
+      const hw = (dest.isCircle ? dest.radius : dest.w / 2);
+      const hd = (dest.isCircle ? dest.radius : dest.d / 2);
+
+      // 4 apron anchor spots hugging the building perimeter
+      const aprons = [
+        { x: dest.cx, z: dest.cz + hd + 3.6, w: Math.min(12, dest.w * 0.55), d: 3.1, rot: 0, side: 'S' },
+        { x: dest.cx, z: dest.cz - hd - 3.6, w: Math.min(12, dest.w * 0.55), d: 3.1, rot: Math.PI, side: 'N' },
+        { x: dest.cx + hw + 3.6, z: dest.cz, w: 3.1, d: Math.min(12, dest.d * 0.55), rot: Math.PI / 2, side: 'E' },
+        { x: dest.cx - hw - 3.6, z: dest.cz, w: 3.1, d: Math.min(12, dest.d * 0.55), rot: -Math.PI / 2, side: 'W' },
+      ];
+
+      for (let ai = 0; ai < aprons.length; ai++) {
+        const ap = aprons[ai];
+        const rnd = seedPick(bi * 7 + ai * 3 + 1);
+        if (!isClearOfRoadsAndWater(ap.x, ap.z, 2.0)) continue;
+        if (this.pointInBuilding(ap.x, ap.z, 0.2)) continue;
+
+        // Low lush grass lawn bed with stone curb rim (sits cleanly at y = 0.08..0.16, never z-fights!)
+        if (planterCount < 65 && rnd < 0.72) {
+          planterCount++;
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(ap.w + 0.55, 0.14, ap.d + 0.55), curbMat);
+          curb.position.set(ap.x, 0.07, ap.z);
+          curb.receiveShadow = true;
+          this.sidewalkGroup.add(curb);
+
+          const lawn = new THREE.Mesh(new THREE.BoxGeometry(ap.w, 0.18, ap.d), grassMat);
+          lawn.position.set(ap.x, 0.09, ap.z);
+          lawn.receiveShadow = true;
+          this.sidewalkGroup.add(lawn);
+
+          // Tiny hedges & colorful flower tufts inside planter bed
+          const tufts = Math.max(2, Math.round(Math.max(ap.w, ap.d) / 3.8));
+          for (let t = 0; t < tufts; t++) {
+            const frac = tufts === 1 ? 0 : t / (tufts - 1) - 0.5;
+            const tx = ap.x + (ap.w > ap.d ? frac * (ap.w - 1.4) : 0);
+            const tz = ap.z + (ap.d >= ap.w ? frac * (ap.d - 1.4) : 0);
+            const bush = new THREE.Mesh(
+              new THREE.BoxGeometry(1.05, 0.72, 1.05),
+              bushMats[(t + bi) % bushMats.length]
+            );
+            bush.position.set(tx, 0.52, tz);
+            bush.castShadow = true;
+            this.sidewalkGroup.add(bush);
+            if ((t + ai) % 2 === 0) {
+              const fl = new THREE.Mesh(
+                new THREE.BoxGeometry(0.45, 0.25, 0.45),
+                flowerMats[(t + bi + ai) % flowerMats.length]
+              );
+              fl.position.set(tx + (Math.random() - 0.5) * 0.4, 0.94, tz + (Math.random() - 0.5) * 0.4);
+              this.sidewalkGroup.add(fl);
+            }
+          }
+        }
+      }
+
+      // Corner smashable street-life props (trees, wooden benches, lamps, trash bins)
+      const corners = [
+        [dest.cx - hw - 3.6, dest.cz - hd - 3.6],
+        [dest.cx + hw + 3.6, dest.cz - hd - 3.6],
+        [dest.cx - hw - 3.6, dest.cz + hd + 3.6],
+        [dest.cx + hw + 3.6, dest.cz + hd + 3.6],
+      ];
+      for (let ci = 0; ci < corners.length; ci++) {
+        const [cx, cz] = corners[ci];
+        if (!isPropSpotFree(cx, cz, 4.6)) continue;
+        const pick = (bi + ci) % 4;
+        if (pick === 0 && treeCount < 48) {
+          treeCount++;
+          this.world.spawnProp('tree', cx, cz, seedPick(bi + ci) * Math.PI * 2, 1.0);
+        } else if (pick === 1) {
+          this.world.spawnProp('bench', cx, cz, ci < 2 ? 0 : Math.PI, 0.85);
+        } else if (pick === 2) {
+          this.world.spawnProp('lamp', cx, cz, 0, 0.45);
+        } else if (treeCount < 48) {
+          this.world.spawnProp('bin', cx, cz, 0, 0.4);
+        }
+      }
+    }
   }
 
   buildCityObjectives3D() {
