@@ -12,9 +12,10 @@ import {
   UPGRADE_META,
   STREET_ZONES,
   CITY_CONFIGS,
+  CITY_ORDER,
   BYDGOSZCZ_RIVER,
-} from './constants.js';
-import { SoundEngine } from './audio.js';
+} from './constants.js?v=4';
+import { SoundEngine } from './audio.js?v=4';
 import {
   createPlayerVehicleMesh,
   createPoliceCarMesh,
@@ -26,16 +27,17 @@ import {
   createWarsawTramMesh,
   createPickupMesh,
   stdMat,
-} from './models.js';
-import { WarsawWorld } from './world.js?v=2';
-import { BydgoszczWorld } from './bydgoszcz.js?v=2';
+} from './models.js?v=4';
+import { WarsawWorld } from './world.js?v=4';
+import { BydgoszczWorld } from './bydgoszcz.js?v=4';
+import { PolishCityWorld } from './cities_pl.js?v=4';
 import {
   haptic,
   getSafePixelRatio,
   initNativeShell,
   loadNativeSave,
   saveNativeValue,
-} from './native.js';
+} from './native.js?v=4';
 
 const SAVE_KEY = 'smashy_warszawa_save_v1';
 
@@ -56,8 +58,13 @@ export class SmashyWarszawaGame {
 
     // Persistence
     this.save = this.loadSave();
-    this.selectedVehicleId = this.save.selectedVehicleId || 'maluch';
-    this.cityId = this.save.cityId === 'bydgoszcz' ? 'bydgoszcz' : 'warszawa';
+    this.selectedVehicleId = this.save.unlocked.includes(this.save.selectedVehicleId)
+      ? this.save.selectedVehicleId
+      : 'maluch';
+    this.cityId = CITY_CONFIGS[this.save.cityId] ? this.save.cityId : 'warszawa';
+    if (!this.save.freeMode && !this.save.unlockedCities.includes(this.cityId)) {
+      this.cityId = 'warszawa';
+    }
     this.city = CITY_CONFIGS[this.cityId];
 
     // Touch mode: 'simple' (original Smashy Road: auto-gas + full L/R halves!) | 'pedals'
@@ -107,6 +114,15 @@ export class SmashyWarszawaGame {
     this.destructibles = [];
     this.streetRubble = [];
     this.rubbleHitCooldown = 0;
+    this.salonCooldown = 0;
+    this.unlockToastTimer = 0;
+    this.toastedVehicles = new Set(this.save.unlocked);
+    this.exitOpen = false;
+    this.objectivesGroup = null;
+    this.salonBeacon = null;
+    this.exitBeacon = null;
+    this.landmarkBeacon = null;
+    this.gpsArrow = null;
     this.heli = null;
 
     this.skidGeo = new THREE.PlaneGeometry(0.45, 1.35);
@@ -132,8 +148,9 @@ export class SmashyWarszawaGame {
     this.initScene();
     this.rubbleGroup = new THREE.Group();
     this.scene.add(this.rubbleGroup);
-    this.world = this.cityId === 'bydgoszcz' ? new BydgoszczWorld(this.scene) : new WarsawWorld(this.scene);
-    this.attachDestructibleBuildings();
+    this.world = this.createCityWorld(this.cityId);
+    this.attachDestructibleBuildings(true);
+    this.buildCityObjectives3D();
     this.initTrams();
     this.initCivilianTraffic();
     this.initPlayer(this.selectedVehicleId);
@@ -168,12 +185,19 @@ export class SmashyWarszawaGame {
       const raw = localStorage.getItem(SAVE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
+        const unlocked = Array.isArray(parsed.unlocked) ? parsed.unlocked : ['maluch'];
+        if (!unlocked.includes('maluch')) unlocked.unshift('maluch');
+        const unlockedCities = Array.isArray(parsed.unlockedCities) ? parsed.unlockedCities : ['warszawa'];
+        if (!unlockedCities.includes('warszawa')) unlockedCities.unshift('warszawa');
         return {
           bestScore: parsed.bestScore || 0,
           totalCoins: parsed.totalCoins || 0,
-          unlocked: Array.isArray(parsed.unlocked) ? parsed.unlocked : ['maluch', 'polonez', 'taxi', 'busik'],
+          unlocked,
+          unlockedCities,
+          freeMode: !!parsed.freeMode,
+          cities: parsed.cities && typeof parsed.cities === 'object' ? parsed.cities : {},
           selectedVehicleId: parsed.selectedVehicleId || 'maluch',
-          cityId: parsed.cityId === 'bydgoszcz' ? 'bydgoszcz' : 'warszawa',
+          cityId: CITY_CONFIGS[parsed.cityId] ? parsed.cityId : 'warszawa',
           touchMode: parsed.touchMode === 'pedals' ? 'pedals' : 'simple',
           upgrades: parsed.upgrades && typeof parsed.upgrades === 'object' ? parsed.upgrades : {},
         };
@@ -184,10 +208,28 @@ export class SmashyWarszawaGame {
     return {
       bestScore: 0,
       totalCoins: 0,
-      unlocked: ['maluch', 'polonez', 'taxi', 'busik'],
+      unlocked: ['maluch'],
+      unlockedCities: ['warszawa'],
+      freeMode: false,
+      cities: {},
       selectedVehicleId: 'maluch',
+      cityId: 'warszawa',
+      touchMode: 'simple',
       upgrades: {},
     };
+  }
+
+  getCitySave(cityId = this.cityId) {
+    if (!this.save.cities[cityId]) {
+      this.save.cities[cityId] = { collapsedKeys: [], mainDestroyed: false, completed: false };
+    }
+    return this.save.cities[cityId];
+  }
+
+  createCityWorld(cityId) {
+    if (cityId === 'warszawa') return new WarsawWorld(this.scene);
+    if (cityId === 'bydgoszcz') return new BydgoszczWorld(this.scene);
+    return new PolishCityWorld(this.scene, CITY_CONFIGS[cityId]);
   }
 
   getUpgrades(id) {
@@ -377,12 +419,34 @@ export class SmashyWarszawaGame {
     const mapTitle = document.getElementById('map-modal-title');
     if (mapTitle) mapTitle.textContent = c.mapTitle;
     document.querySelectorAll('[data-city]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.city === this.cityId);
+      const cid = btn.dataset.city;
+      const locked = !this.save.freeMode && !this.save.unlockedCities.includes(cid);
+      btn.classList.toggle('active', cid === this.cityId);
+      btn.classList.toggle('locked', locked);
+      const base = btn.dataset.baseLabel || btn.textContent.replace(/^🔒\s*/, '');
+      btn.dataset.baseLabel = base;
+      btn.textContent = locked ? `🔒 ${base}` : base;
     });
+    const freeBtn = document.getElementById('btn-freemode');
+    if (freeBtn) {
+      freeBtn.textContent = this.save.freeMode ? 'Tryb swobodny: WŁ' : 'Tryb swobodny: WYŁ';
+      freeBtn.classList.toggle('active', !!this.save.freeMode);
+    }
+    const playBtn = document.getElementById('btn-play');
+    if (playBtn) {
+      const st = this.getCityStats();
+      playBtn.textContent = st.destroyed > 0 && !st.completed
+        ? `KONTYNUUJ (${c.label} ${st.pct}%)`
+        : 'GRAJ';
+    }
   }
 
   switchCity(cityId) {
-    if (cityId !== 'warszawa' && cityId !== 'bydgoszcz') return;
+    if (!CITY_CONFIGS[cityId]) return;
+    if (!this.save.freeMode && !this.save.unlockedCities.includes(cityId)) {
+      this.sound.playImpact(0.35);
+      return;
+    }
     if (this.cityId === cityId && this.world) return;
     this.cityId = cityId;
     this.city = CITY_CONFIGS[cityId];
@@ -391,10 +455,11 @@ export class SmashyWarszawaGame {
 
     // Cleanly tear down old city world & trams and rebuild new city!
     this.clearCrashFX();
-    this.resetBuildings();
+    this.resetBuildings(false);
     if (this.world && this.world.dispose) this.world.dispose();
-    this.world = cityId === 'bydgoszcz' ? new BydgoszczWorld(this.scene) : new WarsawWorld(this.scene);
-    this.attachDestructibleBuildings();
+    this.world = this.createCityWorld(cityId);
+    this.attachDestructibleBuildings(true);
+    this.buildCityObjectives3D();
 
     for (const tr of this.trams) this.scene.remove(tr.mesh);
     this.trams = [];
@@ -403,6 +468,7 @@ export class SmashyWarszawaGame {
     this.initPickups();
     this.initPlayer(this.selectedVehicleId);
     this.applyCityBranding();
+    this.renderGarageUI();
     this.sound.playCoin();
   }
 
@@ -803,7 +869,11 @@ export class SmashyWarszawaGame {
 
     this.world.resetProps();
     this.world.resetZoneGates();
-    this.resetBuildings();
+    this.resetBuildings(true); // restore saved checkpoint rubble!
+    this.buildCityObjectives3D();
+    this.salonCooldown = 1.5;
+    this.unlockToastTimer = 0;
+    document.getElementById('unlock-toast')?.classList.remove('show');
     this.roadblockProps = [];
     this.initPlayer(this.selectedVehicleId);
     this.initCivilianTraffic();
@@ -813,9 +883,12 @@ export class SmashyWarszawaGame {
     if (this.cityId === 'bydgoszcz') {
       this.spawnEnemy('police', 0, 146);
       this.spawnEnemy('police', 46, 118);
-    } else {
+    } else if (this.cityId === 'warszawa') {
       this.spawnEnemy('police', 0, 134);
       this.spawnEnemy('police', -48, 128);
+    } else {
+      this.spawnEnemy('police', 0, 148);
+      this.spawnEnemy('police', -46, 112);
     }
 
     this.showBanner('★ POŚCIG ROZPOCZĘTY!', '#ffd026');
@@ -862,6 +935,7 @@ export class SmashyWarszawaGame {
 
     this.updateOverlays();
     this.renderGarageUI();
+    this.applyCityBranding();
   }
 
   formatTime(sec) {
@@ -916,6 +990,8 @@ export class SmashyWarszawaGame {
     document.getElementById('hud').classList.toggle('hidden', this.state === 'menu');
     document.getElementById('pause-overlay').classList.toggle('hidden', this.state !== 'paused');
     document.getElementById('map-overlay').classList.toggle('hidden', this.state !== 'map');
+    document.getElementById('salon-overlay')?.classList.toggle('hidden', this.state !== 'salon');
+    document.getElementById('victory-overlay')?.classList.toggle('hidden', this.state !== 'victory');
     document.getElementById('gameover-overlay').classList.toggle('hidden', this.state !== 'gameover');
   }
 
@@ -932,12 +1008,12 @@ export class SmashyWarszawaGame {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = `veh-card${selected ? ' selected' : ''}${!unlocked ? ' locked' : ''}`;
-      const swatch = '#' + v.color.toString(16).padStart(6, '0');
+      const thumb = v.image ? `<img class="veh-thumb" src="${v.image}" alt="${v.name}" />` : '';
       card.innerHTML = `
-        <span class="veh-swatch" style="background:${swatch}"></span>
+        ${thumb}
         <span class="veh-info">
           <strong>${v.name}</strong>
-          <small>${unlocked ? v.subtitle : `Odblokuj: ${v.cost} zł`}</small>
+          <small>${unlocked ? v.subtitle : `Salon Aut: ${v.cost} zł`}</small>
         </span>
         <span class="veh-badge">${unlocked ? (selected ? '✓' : 'WYBIERZ') : `${v.cost} zł`}</span>
       `;
@@ -949,16 +1025,10 @@ export class SmashyWarszawaGame {
           this.persistSave();
           this.initPlayer(v.id);
           this.sound.playCoin();
-        } else if (this.save.totalCoins >= v.cost) {
-          this.save.totalCoins -= v.cost;
-          this.save.unlocked.push(v.id);
-          this.selectedVehicleId = v.id;
-          this.save.selectedVehicleId = v.id;
-          this.persistSave();
-          this.initPlayer(v.id);
-          this.sound.playPowerup('turbo');
         } else {
+          // Vehicles are purchased ONLY at the physical SALON AUT on the map!
           this.sound.playImpact(0.35);
+          this.showBanner(`🚗 Kup ${v.name} w Salonie Aut na mapie (${v.cost} zł)!`, '#38bdf8');
         }
         this.renderGarageUI();
       });
@@ -1030,8 +1100,11 @@ export class SmashyWarszawaGame {
         this.updateMuteBtn(this.sound.toggleMute());
       } else if ((code === 'ShiftLeft' || code === 'ShiftRight') && this.state === 'playing') {
         this.activateTurbo();
-      } else if ((code === 'KeyF' || code === 'KeyE') && this.state === 'playing' && this.player && this.player.isTank) {
-        this.firePlayerCannon();
+      } else if ((code === 'KeyF' || code === 'KeyE') && this.state === 'playing' && this.player) {
+        if (this.player.isTank) this.firePlayerCannon();
+        else if (this.player.isPlane) this.dropPlayerBomb();
+      } else if (code === 'Space' && this.state === 'playing' && this.player && this.player.isPlane) {
+        this.dropPlayerBomb();
       }
     });
 
@@ -1046,6 +1119,29 @@ export class SmashyWarszawaGame {
         this.switchCity(btn.dataset.city);
       });
     });
+
+    // Campaign free-mode toggle, reset city progress, Salon & Victory buttons
+    document.getElementById('btn-freemode')?.addEventListener('click', () => {
+      this.save.freeMode = !this.save.freeMode;
+      this.persistSave();
+      this.applyCityBranding();
+      this.sound.playCoin();
+    });
+    document.getElementById('btn-reset-city')?.addEventListener('click', () => {
+      this.resetCurrentCityProgress();
+      this.sound.playImpact(0.4);
+    });
+    document.getElementById('btn-close-salon')?.addEventListener('click', () => this.closeSalon());
+    document.getElementById('btn-next-city')?.addEventListener('click', () => {
+      const nxt = this.city.nextCity;
+      if (nxt && CITY_CONFIGS[nxt]) {
+        this.switchCity(nxt);
+        this.startGame();
+      } else {
+        this.openGarage();
+      }
+    });
+    document.getElementById('btn-vic-menu')?.addEventListener('click', () => this.openGarage());
 
     // Buttons
     document.getElementById('btn-play').addEventListener('click', () => this.startGame());
@@ -1156,6 +1252,7 @@ export class SmashyWarszawaGame {
         this.sound.unlock();
         simpleTurbo.classList.add('pressed');
         if (this.player && this.player.isTank) this.firePlayerCannon();
+        else if (this.player && this.player.isPlane) this.dropPlayerBomb();
         else this.activateTurbo();
       });
       const clr = () => simpleTurbo.classList.remove('pressed');
@@ -1255,6 +1352,7 @@ export class SmashyWarszawaGame {
         this.sound.unlock();
         touchTurbo.classList.add('pressed');
         if (this.player && this.player.isTank) this.firePlayerCannon();
+        else if (this.player && this.player.isPlane) this.dropPlayerBomb();
         else this.activateTurbo();
       });
       const clearT = () => touchTurbo.classList.remove('pressed');
@@ -1273,6 +1371,44 @@ export class SmashyWarszawaGame {
     this.sound.playExplosion();
     haptic('heavy');
     this.shakeAmount = Math.max(this.shakeAmount, 0.7);
+  }
+
+  dropPlayerBomb() {
+    const p = this.player;
+    if (!p || !p.isPlane || p.cannonCooldown > 0) return;
+    p.cannonCooldown = 0.85;
+    const tx = p.x + Math.sin(p.angle) * 10;
+    const tz = p.z + Math.cos(p.angle) * 10;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(5.5, 6.8, 24),
+      new THREE.MeshBasicMaterial({ color: 0xff3b30, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(tx, 0.27, tz);
+    this.scene.add(ring);
+
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.6, 0.9, 2.2, 8),
+      stdMat(0x23272e, { emissive: 0xff6b1a, emissiveIntensity: 0.8 })
+    );
+    mesh.position.set(p.x, p.y - 1.0, p.z);
+    this.scene.add(mesh);
+
+    this.shells.push({
+      mesh,
+      ring,
+      sx: p.x,
+      sy: p.y - 1.0,
+      sz: p.z,
+      tx,
+      tz,
+      friendly: true,
+      isBomb: true,
+      t: 0,
+      dur: 0.58,
+    });
+    haptic('medium');
+    this.sound.playImpact(0.45);
   }
 
   updateMuteBtn(muted) {
@@ -1301,7 +1437,7 @@ export class SmashyWarszawaGame {
       return;
     }
 
-    if (this.state !== 'paused' && this.state !== 'map') {
+    if (this.state !== 'paused' && this.state !== 'map' && this.state !== 'salon' && this.state !== 'victory') {
       this.world.update(dt, this.time);
       this.updateBuildings(dt);
       this.updateTrams(dt);
@@ -1349,6 +1485,7 @@ export class SmashyWarszawaGame {
     this.updateHelicopter(dt);
     this.updateShells(dt);
     this.updatePickups(dt);
+    this.updateCityObjectives(dt);
     this.checkBusted(dt);
     this.updateHUD();
 
@@ -1464,6 +1601,14 @@ export class SmashyWarszawaGame {
         const onBridge = r.bridges.some((br) => Math.abs(x - br.x) < br.width / 2 - 0.5);
         const onIsland = x > r.island.minX && x < r.island.maxX && z > r.island.minZ && z < r.island.maxZ;
         return !onBridge && !onIsland;
+      }
+      return false;
+    }
+    if (this.city.isGenericPl && this.city.river) {
+      const r = this.city.river;
+      if (z > r.minZ + 1.5 && z < r.maxZ - 1.5) {
+        const onBridge = r.bridges.some((br) => Math.abs(x - br.x) < br.width / 2 - 0.5);
+        return !onBridge;
       }
       return false;
     }
@@ -2167,23 +2312,35 @@ export class SmashyWarszawaGame {
       const s = this.shells[i];
       s.t += dt / s.dur;
       const clamped = Math.min(1, s.t);
-      s.mesh.position.set(
-        s.sx + (s.tx - s.sx) * clamped,
-        2.2 + Math.sin(clamped * Math.PI) * (s.friendly ? 4 : 18),
-        s.sz + (s.tz - s.sz) * clamped
-      );
+      if (s.isBomb) {
+        s.mesh.position.set(
+          s.sx + (s.tx - s.sx) * clamped,
+          s.sy * (1 - clamped * clamped),
+          s.sz + (s.tz - s.sz) * clamped
+        );
+        s.mesh.rotation.x = clamped * 1.4;
+      } else {
+        s.mesh.position.set(
+          s.sx + (s.tx - s.sx) * clamped,
+          2.2 + Math.sin(clamped * Math.PI) * (s.friendly ? 4 : 18),
+          s.sz + (s.tz - s.sz) * clamped
+        );
+      }
       s.ring.material.opacity = 0.45 + 0.45 * Math.sin(this.time * 24);
       s.ring.scale.setScalar(1.15 - clamped * 0.25);
 
       if (s.t >= 1) {
-        // BOOM!
+        // BOOM! Aerial bomb delivers massive blast for final landmarks!
+        const blastR = s.isBomb ? 19.5 : 13.5;
+        const baseDmg = s.isBomb ? 180 : 95;
         this.sound.playExplosion();
-        this.shakeAmount = Math.max(this.shakeAmount, 1.35);
-        this.spawnParticles(s.tx, 1.0, s.tz, 0xff6b1a, 20, 20, 0.85, 0.75);
-        this.spawnParticles(s.tx, 1.5, s.tz, 0xffe066, 12, 16, 0.65, 0.55);
+        this.shakeAmount = Math.max(this.shakeAmount, s.isBomb ? 1.85 : 1.35);
+        this.spawnCrashFX(s.tx, 1.4, s.tz, s.isBomb ? 2.1 : 1.35, 0xff6b1a, false);
+        this.spawnParticles(s.tx, 1.2, s.tz, 0xff6b1a, s.isBomb ? 30 : 20, s.isBomb ? 24 : 20, s.isBomb ? 1.05 : 0.85, 0.85);
+        this.spawnParticles(s.tx, 1.6, s.tz, 0xffe066, s.isBomb ? 18 : 12, 18, 0.72, 0.62);
         this.addScorchMark(s.tx, s.tz);
 
-        // Tank cannon salvo deals heaviest structural damage to nearby buildings! (both player & enemy tanks)
+        // Tank cannon salvo & Iskra aerial bombs damage buildings!
         for (const dest of this.destructibles) {
           if (dest.collapsed || dest.collapsing) continue;
           const distEdge = dest.isCircle
@@ -2192,18 +2349,18 @@ export class SmashyWarszawaGame {
                 Math.max(0, Math.abs(s.tx - dest.cx) - dest.w / 2),
                 Math.max(0, Math.abs(s.tz - dest.cz) - dest.d / 2)
               );
-          if (distEdge <= 13.5) {
-            const falloff = distEdge <= 5 ? 1 : Math.max(0.55, 1 - (distEdge - 5) / 16);
-            this.damageBuilding(dest, 95 * falloff, s.tx, s.tz, true);
+          if (distEdge <= blastR) {
+            const falloff = distEdge <= 7 ? 1 : Math.max(0.6, 1 - (distEdge - 7) / (blastR + 4));
+            this.damageBuilding(dest, baseDmg * falloff, s.tx, s.tz, true);
           }
         }
 
         if (s.friendly) {
-          // Friendly Rudy 102 cannon blast wrecks police cars & smashes props!
+          // Friendly cannon/bomb blast wrecks police cars & smashes props!
           for (const e of this.enemies) {
             if (!e.alive) continue;
-            if (Math.hypot(e.x - s.tx, e.z - s.tz) < 9.5) {
-              e.hp -= 160;
+            if (Math.hypot(e.x - s.tx, e.z - s.tz) < (s.isBomb ? 14.5 : 9.5)) {
+              e.hp -= s.isBomb ? 260 : 160;
               if (e.hp <= 0) this.wreckEnemy(e);
             }
           }
@@ -2844,21 +3001,38 @@ export class SmashyWarszawaGame {
   updateHUD() {
     document.getElementById('hud-score').textContent = Math.floor(this.score).toLocaleString('pl-PL');
     document.getElementById('hud-best').textContent = Math.max(this.save.bestScore, Math.floor(this.score)).toLocaleString('pl-PL');
-    document.getElementById('hud-coins').textContent = `${this.runCoins} zł`;
+    // Taxi gives +25% bonus gold feel when earning runCoins? Show total available wallet in HUD!
+    document.getElementById('hud-coins').textContent = `${this.save.totalCoins + this.runCoins} zł`;
 
     const comboEl = document.getElementById('hud-combo');
     comboEl.textContent = `x${this.combo}`;
     comboEl.classList.toggle('active', this.combo > 1);
 
-    // Update mobile turbo/cannon button labels & ready glow dynamically
+    // Update mobile turbo/cannon/bomb button labels & ready glow dynamically
     const touchTurboEl = document.getElementById('touch-turbo');
     const simpleTurboEl = document.getElementById('simple-turbo');
-    const turboReady = this.player.isTank ? this.player.cannonCooldown <= 0 : this.player.turbo >= 25;
-    const turboText = this.player.isTank ? '💥 STRZAŁ' : '⚡ TURBO';
+    const turboReady = this.player.isTank || this.player.isPlane ? this.player.cannonCooldown <= 0 : this.player.turbo >= 25;
+    const turboText = this.player.isPlane ? '💣 BOMBA' : this.player.isTank ? '💥 STRZAŁ' : '⚡ TURBO';
     if (touchTurboEl) touchTurboEl.textContent = turboText;
     if (simpleTurboEl) {
       simpleTurboEl.textContent = turboText;
       simpleTurboEl.classList.toggle('ready', turboReady);
+    }
+    // Update city destruction progress bar
+    const st = this.getCityStats();
+    const progLbl = document.getElementById('city-progress-label');
+    const progFill = document.getElementById('city-progress-fill');
+    if (progLbl && progFill) {
+      if (this.exitOpen) {
+        progLbl.textContent = `🏁 WYJAZD OTWARTY: ${this.city.exitGate.label}`;
+        progFill.style.width = '100%';
+      } else if (st.regularDone && !st.mainDestroyed) {
+        progLbl.textContent = `💣 CEL: ${this.city.mainLandmarkName}!`;
+        progFill.style.width = `${Math.min(96, st.pct)}%`;
+      } else {
+        progLbl.textContent = `ZBURZ: ${st.destroyed}/${st.required} • ${st.mainDestroyed ? '✓' : '★'} ${this.city.mainLandmarkName}`;
+        progFill.style.width = `${st.pct}%`;
+      }
     }
     const starEls = document.querySelectorAll('#hud-stars .star');
     starEls.forEach((el, idx) => {
@@ -2891,12 +3065,13 @@ export class SmashyWarszawaGame {
   drawMapTo(ctx, w, h, detailed = false) {
     ctx.clearRect(0, 0, w, h);
     const isBdg = this.cityId === 'bydgoszcz';
+    const isGen = !!this.city.isGenericPl;
 
     // Map bounds
-    const minX = isBdg ? -206 : -228;
-    const maxX = isBdg ? 180 : 285;
-    const minZ = isBdg ? -168 : -182;
-    const maxZ = isBdg ? 216 : 228;
+    const mb = this.city.mapBounds || (isBdg
+      ? { minX: -206, maxX: 180, minZ: -168, maxZ: 216 }
+      : { minX: -228, maxX: 285, minZ: -182, maxZ: 228 });
+    const { minX, maxX, minZ, maxZ } = mb;
     const toX = (x) => ((x - minX) / (maxX - minX)) * w;
     const toY = (z) => ((z - minZ) / (maxZ - minZ)) * h;
     const scale = detailed ? 2.4 : 1;
@@ -2906,8 +3081,20 @@ export class SmashyWarszawaGame {
     ctx.fillRect(0, 0, w, h);
 
     // Rivers & Parks
-    if (isBdg) {
-      // Brda river (horizontal) + Wyspa Młyńska + Park Kazimierza Wielkiego
+    if (isGen && this.city.river) {
+      ctx.fillStyle = '#267fb8';
+      ctx.fillRect(0, toY(this.city.river.minZ), w, toY(this.city.river.maxZ) - toY(this.city.river.minZ));
+      if (this.city.parkRect) {
+        const pk = this.city.parkRect;
+        ctx.fillStyle = '#4e9640';
+        ctx.fillRect(toX(pk.minX), toY(pk.minZ), toX(pk.maxX) - toX(pk.minX), toY(pk.maxZ) - toY(pk.minZ));
+      }
+      if (this.city.plazaRect) {
+        const pl = this.city.plazaRect;
+        ctx.fillStyle = '#d5ccba';
+        ctx.fillRect(toX(pl.minX), toY(pl.minZ), toX(pl.maxX) - toX(pl.minX), toY(pl.maxZ) - toY(pl.minZ));
+      }
+    } else if (isBdg) {
       ctx.fillStyle = '#2e8bc0';
       ctx.fillRect(0, toY(BYDGOSZCZ_RIVER.minZ), w, toY(BYDGOSZCZ_RIVER.maxZ) - toY(BYDGOSZCZ_RIVER.minZ));
       ctx.fillStyle = '#4e9640';
@@ -2915,7 +3102,6 @@ export class SmashyWarszawaGame {
       ctx.fillRect(toX(isl.minX), toY(isl.minZ), toX(isl.maxX) - toX(isl.minX), toY(isl.maxZ) - toY(isl.minZ));
       ctx.fillRect(toX(-55), toY(-51), toX(-13) - toX(-55), toY(-9) - toY(-51));
     } else {
-      // Wisła river (vertical) + Park Świętokrzyski
       ctx.fillStyle = '#2e8bc0';
       ctx.fillRect(toX(WORLD.RIVER_START_X), 0, toX(WORLD.RIVER_END_X) - toX(WORLD.RIVER_START_X), h);
       ctx.fillStyle = '#4e9640';
@@ -3030,7 +3216,9 @@ export class SmashyWarszawaGame {
         ctx.fillText(txt, toX(x), toY(z));
       };
 
-      if (isBdg) {
+      if (isGen && Array.isArray(this.city.labels)) {
+        for (const lb of this.city.labels) drawLabel(lb.text, lb.x, lb.z, lb.color || '#ffffff');
+      } else if (isBdg) {
         drawLabel('Spichrze', 32, 47, '#ffe4b5');
         drawLabel('Opera Nova', -96, 52, '#bdefff');
         drawLabel('Wyspa Młyńska', -32, 75, '#eaffd0');
@@ -3095,6 +3283,68 @@ export class SmashyWarszawaGame {
       }
     }
 
+    // Salon Aut marker (pulsing cyan dot)
+    if (this.city.salon) {
+      const sl = this.city.salon;
+      const sx = toX(sl.x);
+      const sy = toY(sl.z);
+      ctx.fillStyle = '#38bdf8';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = detailed ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, (detailed ? 9 : 4.5), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      if (detailed) {
+        ctx.font = '900 11px system-ui, sans-serif';
+        ctx.fillStyle = '#38bdf8';
+        ctx.textAlign = 'center';
+        ctx.fillText('SALON AUT', sx, sy - 14);
+      }
+    }
+
+    // Main Landmark Star (gold/red pulsing marker if still standing!)
+    const mainDest = this.destructibles.find((d) => d.isMainLandmark && !d.collapsed && !d.collapsing);
+    if (mainDest) {
+      const lx = toX(mainDest.cx);
+      const ly = toY(mainDest.cz);
+      ctx.fillStyle = '#ffd026';
+      ctx.strokeStyle = '#ff3b30';
+      ctx.lineWidth = detailed ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.arc(lx, ly, detailed ? 8.5 : 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      if (detailed) {
+        ctx.font = '900 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(0,0,0,0.75)';
+        ctx.fillText(`★ ${this.city.mainLandmarkName}`, lx + 1, ly - 20);
+        ctx.fillStyle = '#ffd026';
+        ctx.fillText(`★ ${this.city.mainLandmarkName}`, lx, ly - 21);
+      }
+    }
+
+    // Highway Exit Gate marker (bright pulsing green when unlocked!)
+    if (this.city.exitGate) {
+      const ex = this.city.exitGate;
+      const gx = toX(ex.x);
+      const gy = toY(ex.z);
+      ctx.fillStyle = this.exitOpen ? '#2ecc71' : '#64748b';
+      ctx.strokeStyle = this.exitOpen ? '#ffffff' : '#1e293b';
+      ctx.lineWidth = detailed ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.arc(gx, gy, detailed ? (this.exitOpen ? 10 : 7) : 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      if (detailed) {
+        ctx.font = '900 11px system-ui, sans-serif';
+        ctx.fillStyle = this.exitOpen ? '#6ee7b7' : '#cbd5e1';
+        ctx.textAlign = gx > w - 70 ? 'right' : 'center';
+        ctx.fillText(ex.label, gx > w - 70 ? gx - 4 : gx, gy - 14);
+      }
+    }
+
     // Pickups (repair green dots, turbo orange dots)
     for (const pk of this.pickups) {
       if (!pk.active || pk.kind === 'coin') continue;
@@ -3146,7 +3396,7 @@ export class SmashyWarszawaGame {
 
   // ==================== DESTRUCTIBLE BUILDINGS & STREET RUBBLE ====================
 
-  attachDestructibleBuildings() {
+  attachDestructibleBuildings(restoreCheckpoint = false) {
     this.clearRubbleMeshes();
     this.destructibles = [];
     this.streetRubble = [];
@@ -3290,7 +3540,11 @@ export class SmashyWarszawaGame {
         visible: obj.visible,
       }));
 
+      const key = `${entry.collider.kind}_${Math.round(entry.cx)}_${Math.round(entry.cz)}`;
+      const isMainLandmark = entry.collider.kind === (this.city.mainLandmarkKind || 'pkin');
       const dest = {
+        key,
+        isMainLandmark,
         collider: entry.collider,
         isCircle: entry.isCircle,
         cx: entry.cx,
@@ -3316,6 +3570,17 @@ export class SmashyWarszawaGame {
       entry.collider._dest = dest;
       this.destructibles.push(dest);
     }
+
+    if (restoreCheckpoint) {
+      const saved = this.getCitySave();
+      const set = new Set(saved.collapsedKeys || []);
+      for (const dest of this.destructibles) {
+        if (set.has(dest.key)) {
+          this.instantCollapseQuiet(dest);
+        }
+      }
+    }
+    this.exitOpen = this.isCityExitReady();
   }
 
   clearRubbleMeshes() {
@@ -3326,10 +3591,12 @@ export class SmashyWarszawaGame {
     }
   }
 
-  resetBuildings() {
+  resetBuildings(restoreCheckpoint = false) {
     this.clearRubbleMeshes();
     this.streetRubble = [];
     this.rubbleHitCooldown = 0;
+
+    const savedSet = restoreCheckpoint ? new Set(this.getCitySave().collapsedKeys || []) : null;
 
     for (const dest of this.destructibles) {
       dest.hp = dest.maxHp;
@@ -3351,7 +3618,11 @@ export class SmashyWarszawaGame {
         s.obj.rotation.set(s.rx, s.ry, s.rz);
         s.obj.visible = s.visible;
       }
+      if (savedSet && savedSet.has(dest.key)) {
+        this.instantCollapseQuiet(dest);
+      }
     }
+    this.exitOpen = this.isCityExitReady();
   }
 
   computeBuildingCollisionDamage(ent, impactSpeed) {
@@ -3485,11 +3756,31 @@ export class SmashyWarszawaGame {
     // Spawn rubble mound on footprint + spill debris onto part of the adjacent street!
     this.spawnRubblePile(dest);
 
-    // Rewards & wanted heat
-    this.addScore(350, true);
-    this.runCoins += 12;
-    this.wantedHeat += 10;
-    this.showBanner('🏚 BUDYNEK ZAWALONY! +350', '#ff7b1a');
+    // Rewards & wanted heat + save checkpoint!
+    this.addScore(dest.isMainLandmark ? 1200 : 350, true);
+    this.runCoins += dest.isMainLandmark ? 45 : 12;
+    this.wantedHeat += dest.isMainLandmark ? 18 : 10;
+
+    const cs = this.getCitySave();
+    if (!cs.collapsedKeys.includes(dest.key)) cs.collapsedKeys.push(dest.key);
+    if (dest.isMainLandmark) cs.mainDestroyed = true;
+    this.persistSave();
+
+    const wasOpen = this.exitOpen;
+    this.exitOpen = this.isCityExitReady();
+    if (this.exitOpen && !wasOpen) {
+      this.sound.playPowerup('turbo');
+      this.showBanner(`🏁 WYJAZD OTWARTY! ${this.city.exitGate.label}`, '#2ecc71');
+    } else if (dest.isMainLandmark) {
+      this.showBanner(`★ ${this.city.mainLandmarkName} ZBURZONY! +1200`, '#ffd026');
+    } else {
+      const st = this.getCityStats();
+      if (st.regularDone && !st.mainDestroyed) {
+        this.showBanner(`💣 CEL FINAŁOWY: ${this.city.mainLandmarkName}!`, '#ff3b30');
+      } else {
+        this.showBanner('🏚 BUDYNEK ZAWALONY! +350', '#ff7b1a');
+      }
+    }
   }
 
   getRubbleDustTexture() {
@@ -3753,6 +4044,407 @@ export class SmashyWarszawaGame {
         );
       }
     }
+  }
+
+  // ==================== CAMPAIGN: SALON AUT, CHECKPOINTS, GPS & EXIT GATE ====================
+
+  instantCollapseQuiet(dest) {
+    dest.collapsing = false;
+    dest.collapsed = true;
+    dest.stage = 3;
+    dest.hp = 0;
+    dest.collider.active = false;
+    dest.collider.collapsed = true;
+    for (const s of dest.origStates) s.obj.visible = false;
+    this.spawnRubblePile(dest);
+  }
+
+  getCityStats() {
+    const total = this.destructibles.length || 1;
+    const regularList = this.destructibles.filter((d) => !d.isMainLandmark);
+    const destroyedTotal = this.destructibles.filter((d) => d.collapsed || d.collapsing).length;
+    const destroyedReg = regularList.filter((d) => d.collapsed || d.collapsing).length;
+    const main = this.destructibles.find((d) => d.isMainLandmark);
+    const mainDestroyed = main ? (main.collapsed || main.collapsing) : true;
+    const required = Math.max(1, Math.ceil(regularList.length * (this.city.destroyRatio || 0.72)));
+    const regularDone = destroyedReg >= required;
+    const pct = Math.min(100, Math.round(((destroyedReg + (mainDestroyed ? 2 : 0)) / (required + 2)) * 100));
+    return {
+      total,
+      destroyed: destroyedTotal,
+      destroyedReg,
+      required,
+      regularDone,
+      mainDestroyed,
+      completed: !!this.getCitySave().completed,
+      pct,
+    };
+  }
+
+  isCityExitReady() {
+    const st = this.getCityStats();
+    return st.regularDone && st.mainDestroyed;
+  }
+
+  resetCurrentCityProgress() {
+    this.save.cities[this.cityId] = { collapsedKeys: [], mainDestroyed: false, completed: false };
+    this.persistSave();
+    this.resetBuildings(false);
+    this.exitOpen = false;
+    this.applyCityBranding();
+    this.updateHUD();
+  }
+
+  buildCityObjectives3D() {
+    if (this.objectivesGroup) this.scene.remove(this.objectivesGroup);
+    this.objectivesGroup = new THREE.Group();
+    this.scene.add(this.objectivesGroup);
+
+    // 1. SALON AUT drive-in glowing pad + rooftop diamond beacon
+    const sl = this.city.salon;
+    if (sl) {
+      const pad = new THREE.Mesh(
+        new THREE.RingGeometry(sl.r - 1.6, sl.r + 0.6, 28),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.88, depthWrite: false })
+      );
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.set(sl.x, 0.245, sl.z);
+      this.objectivesGroup.add(pad);
+
+      const inner = new THREE.Mesh(
+        new THREE.CircleGeometry(sl.r - 1.6, 28),
+        new THREE.MeshBasicMaterial({ color: 0x0c4a6e, transparent: true, opacity: 0.35, depthWrite: false })
+      );
+      inner.rotation.x = -Math.PI / 2;
+      inner.position.set(sl.x, 0.24, sl.z);
+      this.objectivesGroup.add(inner);
+
+      const beacon = new THREE.Mesh(
+        new THREE.OctahedronGeometry(2.2, 0),
+        stdMat(0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 1.4 })
+      );
+      beacon.position.set(sl.x, 7.5, sl.z);
+      this.objectivesGroup.add(beacon);
+      this.salonBeacon = beacon;
+    }
+
+    // 2. EXIT GATE arch to next Polish city
+    const ex = this.city.exitGate;
+    if (ex) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(ex.r - 2.2, ex.r + 0.8, 28),
+        new THREE.MeshBasicMaterial({ color: 0x2ecc71, side: THREE.DoubleSide, transparent: true, opacity: 0.8, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(ex.x, 0.248, ex.z);
+      this.objectivesGroup.add(ring);
+
+      const pillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.4, 2.2, 48, 10, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x2ecc71, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })
+      );
+      pillar.position.set(ex.x, 24, ex.z);
+      this.objectivesGroup.add(pillar);
+      this.exitBeacon = { ring, pillar };
+    }
+
+    // 3. Main Landmark vertical targeting beam (lights up when final goal!)
+    const mainDest = this.destructibles.find((d) => d.isMainLandmark);
+    if (mainDest) {
+      const lBeam = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.2, 4.8, 76, 12, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })
+      );
+      lBeam.position.set(mainDest.cx, 38, mainDest.cz);
+      lBeam.visible = false;
+      this.objectivesGroup.add(lBeam);
+      this.landmarkBeacon = lBeam;
+    }
+
+    // 4. Floating 3D GPS direction arrow hovering around the player vehicle
+    const arrowGeo = new THREE.ConeGeometry(1.15, 3.0, 4);
+    arrowGeo.rotateX(Math.PI / 2);
+    const arrowMat = stdMat(0x38bdf8, { emissive: 0x38bdf8, emissiveIntensity: 0.9 });
+    this.gpsArrow = new THREE.Mesh(arrowGeo, arrowMat);
+    this.gpsArrow.visible = false;
+    this.objectivesGroup.add(this.gpsArrow);
+  }
+
+  getNextAffordableVehicle() {
+    const budget = this.save.totalCoins + this.runCoins;
+    for (const v of VEHICLES) {
+      if (!this.save.unlocked.includes(v.id) && budget >= v.cost) return v;
+    }
+    return null;
+  }
+
+  checkAffordableVehicleToast() {
+    const v = this.getNextAffordableVehicle();
+    if (!v || this.toastedVehicles.has(v.id)) return;
+    this.toastedVehicles.add(v.id);
+    this.showUnlockToast(v);
+  }
+
+  showUnlockToast(v) {
+    const el = document.getElementById('unlock-toast');
+    if (!el) return;
+    const img = document.getElementById('unlock-toast-img');
+    const name = document.getElementById('unlock-toast-name');
+    const sub = document.getElementById('unlock-toast-sub');
+    if (img && v.image) img.src = v.image;
+    if (name) name.textContent = `${v.name} (${v.cost} zł)`;
+    if (sub) sub.textContent = `Podjedź do SALONU AUT →`;
+    el.classList.add('show');
+    this.unlockToastTimer = 6.5;
+    this.sound.playPowerup('turbo');
+    haptic('success');
+  }
+
+  updateCityObjectives(dt) {
+    if (this.salonCooldown > 0) this.salonCooldown -= dt;
+    if (this.unlockToastTimer > 0) {
+      this.unlockToastTimer -= dt;
+      if (this.unlockToastTimer <= 0) {
+        document.getElementById('unlock-toast')?.classList.remove('show');
+      }
+    }
+
+    this.checkAffordableVehicleToast();
+
+    if (this.salonBeacon) {
+      this.salonBeacon.rotation.y += dt * 2.2;
+      this.salonBeacon.position.y = 7.2 + Math.sin(this.time * 3.5) * 0.9;
+    }
+
+    const st = this.getCityStats();
+    if (this.exitBeacon) {
+      this.exitBeacon.ring.visible = this.exitOpen;
+      this.exitBeacon.pillar.visible = this.exitOpen;
+      if (this.exitOpen) {
+        this.exitBeacon.pillar.material.opacity = 0.2 + 0.16 * Math.sin(this.time * 5);
+      }
+    }
+    if (this.landmarkBeacon) {
+      const showMain = st.regularDone && !st.mainDestroyed;
+      this.landmarkBeacon.visible = showMain;
+      if (showMain) {
+        this.landmarkBeacon.material.opacity = 0.22 + 0.15 * Math.sin(this.time * 6);
+      }
+    }
+
+    const p = this.player;
+    if (!p) return;
+
+    // 1. Check driving into SALON AUT pad!
+    const sl = this.city.salon;
+    if (sl && this.salonCooldown <= 0 && !p.isPlane) {
+      if (Math.hypot(p.x - sl.x, p.z - sl.z) < sl.r) {
+        this.openSalon();
+        return;
+      }
+    } else if (sl && p.isPlane && this.salonCooldown <= 0 && Math.hypot(p.x - sl.x, p.z - sl.z) < sl.r && this.getNextAffordableVehicle()) {
+      this.openSalon();
+      return;
+    }
+
+    // 2. Check driving/flying into EXIT GATE when unlocked!
+    const ex = this.city.exitGate;
+    if (ex && this.exitOpen) {
+      if (Math.hypot(p.x - ex.x, p.z - ex.z) < ex.r + (p.isPlane ? 9 : 2)) {
+        this.triggerCityVictory();
+        return;
+      }
+    }
+
+    // 3. Update 3D floating GPS arrow pointing to current priority objective
+    if (this.gpsArrow) {
+      let target = null;
+      let col = 0x38bdf8;
+      if (this.exitOpen && ex) {
+        target = ex;
+        col = 0x2ecc71;
+      } else if (st.regularDone && !st.mainDestroyed) {
+        const md = this.destructibles.find((d) => d.isMainLandmark && !d.collapsed);
+        if (md) { target = { x: md.cx, z: md.cz }; col = 0xff3b30; }
+      } else if (this.getNextAffordableVehicle() && sl) {
+        target = sl;
+        col = 0x38bdf8;
+      }
+      if (target) {
+        const dist = Math.hypot(target.x - p.x, target.z - p.z);
+        this.gpsArrow.visible = dist > 14;
+        if (this.gpsArrow.visible) {
+          const ang = Math.atan2(target.x - p.x, target.z - p.z);
+          this.gpsArrow.position.set(
+            p.x + Math.sin(ang) * 6.5,
+            (p.isPlane ? p.y - 1.5 : 3.2) + Math.sin(this.time * 5) * 0.35,
+            p.z + Math.cos(ang) * 6.5
+          );
+          this.gpsArrow.rotation.y = ang;
+          this.gpsArrow.material.color.setHex(col);
+          this.gpsArrow.material.emissive.setHex(col);
+        }
+      } else {
+        this.gpsArrow.visible = false;
+      }
+    }
+  }
+
+  openSalon() {
+    this.state = 'salon';
+    this.save.totalCoins += this.runCoins;
+    this.runCoins = 0;
+    this.persistSave();
+    this.updateOverlays();
+    this.renderSalonUI();
+    haptic('light');
+  }
+
+  closeSalon() {
+    this.salonCooldown = 5.0;
+    this.state = 'playing';
+    this.updateOverlays();
+    // Free pit-stop repair + protective shockwave pushing police away!
+    if (this.player) {
+      this.player.hp = this.player.maxHp;
+      this.spawnCrashFX(this.player.x, 1.0, this.player.z, 1.35, 0x38bdf8, false);
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        const dx = e.x - this.player.x;
+        const dz = e.z - this.player.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 22 && d > 0.1) {
+          e.vx += (dx / d) * 32;
+          e.vz += (dz / d) * 32;
+        }
+      }
+    }
+    this.showBanner('🔧 PEŁNA NAPRAWA + GOTOWY DO AKCJI!', '#38bdf8');
+  }
+
+  renderSalonUI() {
+    const grid = document.getElementById('salon-grid');
+    const wallet = document.getElementById('salon-coins');
+    if (wallet) wallet.textContent = `${this.save.totalCoins} zł`;
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    for (const v of VEHICLES) {
+      const owned = this.save.unlocked.includes(v.id);
+      const active = this.selectedVehicleId === v.id;
+      const canBuy = !owned && this.save.totalCoins >= v.cost;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `salon-item${active ? ' active' : owned ? ' owned' : canBuy ? ' affordable' : ' locked'}`;
+      btn.innerHTML = `
+        <img src="${v.image}" alt="${v.name}" />
+        <strong>${v.name}</strong>
+        <small>${v.subtitle}</small>
+        <span class="salon-price">${active ? '✓ WYBRANY' : owned ? 'WYMIEŃ' : `${v.cost} zł`}</span>
+      `;
+      btn.addEventListener('click', () => {
+        this.sound.unlock();
+        if (owned || canBuy) {
+          if (canBuy) {
+            this.save.totalCoins -= v.cost;
+            this.save.unlocked.push(v.id);
+            this.toastedVehicles.add(v.id);
+          }
+          this.selectedVehicleId = v.id;
+          this.save.selectedVehicleId = v.id;
+          this.persistSave();
+          const sl = this.city.salon;
+          this.initPlayer(v.id);
+          if (sl) {
+            this.player.x = sl.x;
+            this.player.z = sl.z;
+            this.player.mesh.position.set(sl.x, this.player.y, sl.z);
+          }
+          this.sound.playPowerup('turbo');
+          haptic('success');
+          this.renderSalonUI();
+          this.renderGarageUI();
+        } else {
+          this.sound.playImpact(0.35);
+        }
+      });
+      grid.appendChild(btn);
+    }
+
+    // Upgrades inside Salon too
+    const upBar = document.getElementById('salon-upgrade-bar');
+    if (upBar) {
+      upBar.innerHTML = '';
+      const selSpec = this.getVehicleSpec(this.selectedVehicleId);
+      const up = this.getUpgrades(selSpec.id);
+      for (const meta of UPGRADE_META) {
+        const lvl = up[meta.key] || 0;
+        const maxed = lvl >= UPGRADE_COSTS.length;
+        const cost = maxed ? 0 : UPGRADE_COSTS[lvl];
+        const canBuy = !maxed && this.save.totalCoins >= cost;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `up-btn${maxed ? ' maxed' : ''}${canBuy ? ' affordable' : ''}`;
+        b.innerHTML = `
+          <span class="up-title">${meta.icon} ${meta.label} <small>Lv.${lvl}/${UPGRADE_COSTS.length}</small></span>
+          <span class="up-pips">${UPGRADE_COSTS.map((_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('')}</span>
+          <strong class="up-cost">${maxed ? 'MAX' : `${cost} zł`}</strong>
+        `;
+        b.addEventListener('click', () => {
+          if (maxed || this.save.totalCoins < cost) return;
+          this.save.totalCoins -= cost;
+          up[meta.key] = lvl + 1;
+          this.persistSave();
+          const sl = this.city.salon;
+          this.initPlayer(selSpec.id);
+          if (sl) {
+            this.player.x = sl.x;
+            this.player.z = sl.z;
+            this.player.mesh.position.set(sl.x, this.player.y, sl.z);
+          }
+          this.sound.playPowerup('turbo');
+          this.renderSalonUI();
+        });
+        upBar.appendChild(b);
+      }
+    }
+  }
+
+  triggerCityVictory() {
+    if (this.state === 'victory') return;
+    this.state = 'victory';
+    const cs = this.getCitySave();
+    cs.completed = true;
+    const bonus = 250;
+    this.save.totalCoins += this.runCoins + bonus;
+    this.runCoins = 0;
+
+    const nextId = this.city.nextCity;
+    if (nextId && CITY_CONFIGS[nextId] && !this.save.unlockedCities.includes(nextId)) {
+      this.save.unlockedCities.push(nextId);
+    }
+    this.persistSave();
+
+    const st = this.getCityStats();
+    document.getElementById('vic-title').textContent = nextId
+      ? `${this.city.label} ZBURZONA!`
+      : '🏆 CAŁA POLSKA ZBURZONA!';
+    document.getElementById('vic-destroyed').textContent = `${st.destroyed}/${st.total}`;
+    document.getElementById('vic-bonus').textContent = `+${bonus} zł`;
+    document.getElementById('vic-time').textContent = this.formatTime(this.runTime);
+    document.getElementById('vic-score').textContent = Math.floor(this.score).toLocaleString('pl-PL');
+    const nextBtn = document.getElementById('btn-next-city');
+    if (nextBtn) {
+      nextBtn.textContent = nextId && CITY_CONFIGS[nextId]
+        ? `JEDŹ DO: ${CITY_CONFIGS[nextId].label} →`
+        : 'WRÓĆ DO MENU';
+    }
+
+    this.sound.playPowerup('turbo');
+    haptic('success');
+    this.updateOverlays();
+    this.renderGarageUI();
+    this.applyCityBranding();
   }
 }
 
