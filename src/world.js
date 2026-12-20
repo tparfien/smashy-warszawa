@@ -1,6 +1,6 @@
 import * as THREE from '../libs/three.module.js';
-import { WORLD, ROADS_NS, ROADS_EW, ROUNDABOUTS, BRIDGE, COLORS } from './constants.js?v=10';
-import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=10';
+import { WORLD, ROADS_NS, ROADS_EW, ROUNDABOUTS, BRIDGE, COLORS } from './constants.js?v=11';
+import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=11';
 import {
   getKamienicaMaterial,
   getMDMMaterial,
@@ -12,7 +12,7 @@ import {
   getPlazaTileMaterial,
   getAsphaltMaterial,
   getWaterMaterial,
-} from './textures.js?v=10';
+} from './textures.js?v=11';
 
 export class WarsawWorld {
   constructor(scene) {
@@ -1242,27 +1242,7 @@ export class WarsawWorld {
       this.buildRoadworksGate(-219.5, r.z, r.width + 2, Math.PI / 2, major ? 'ROBOTY DROGOWE' : 'OBJAZD', major);
     }
     this.buildRoadworksGate(278.5, BRIDGE.z, BRIDGE.width, -Math.PI / 2, 'REMONT MOSTU', true);
-
-    // Natural low hedges & sidewalk trees along perimeter between closed streets
-    for (let x = -205; x <= 195; x += 28) {
-      const nearNS = ROADS_NS.some((r) => Math.abs(x - r.x) < r.width * 0.72);
-      if (!nearNS) {
-        addBox(this.scene, 14, 1.4, 2.2, x, 0.7, -176.5, 0x3b7a36, { castShadow: false });
-        addBox(this.scene, 14, 1.4, 2.2, x, 0.7, 222.5, 0x3b7a36, { castShadow: false });
-      }
-      const nTree = createPropMesh('tree');
-      nTree.position.set(x, 0, -186);
-      this.scene.add(nTree);
-      const sTree = createPropMesh('tree');
-      sTree.position.set(x, 0, 232);
-      this.scene.add(sTree);
-    }
-    for (let z = -155; z <= 200; z += 30) {
-      const nearEW = ROADS_EW.some((r) => Math.abs(z - r.z) < r.width * 0.72);
-      if (!nearEW) {
-        addBox(this.scene, 2.2, 1.4, 14, -222.5, 0.7, z, 0x3b7a36, { castShadow: false });
-      }
-    }
+    // (Continuous border hedge wall, trees & textured outer neighborhood now built by buildCityHorizonBackdrop!)
   }
 
   spawnProp(kind, x, z, rotY = 0, radius = 0.7) {

@@ -1,13 +1,13 @@
 import * as THREE from '../libs/three.module.js';
-import { COLORS } from './constants.js?v=10';
-import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=10';
+import { COLORS } from './constants.js?v=11';
+import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=11';
 import {
   getKamienicaMaterial,
   getGlassTowerMaterial,
   getPlazaTileMaterial,
   getAsphaltMaterial,
   getWaterMaterial,
-} from './textures.js?v=10';
+} from './textures.js?v=11';
 
 // Modular 3D Polish City World builder for Kraków, Wrocław, Toruń, and Gdańsk
 // Follows the exact same strict Y-layer stack as Warszawa & Bydgoszcz (zero z-fighting!)
@@ -390,7 +390,7 @@ export class PolishCityWorld {
     {
       const g = new THREE.Group();
       const x = -32; const z = 136;
-      const glassMat = getGlassTowerMaterial(0x5d9fc4, 0xd8ecf7);
+      const glassMat = getGlassTowerMaterial(0x5d9fc4, 1, 2);
       addBox(g, 24, 10, 20, x, 5, z, 0x7a8b99);
       addBox(g, 16, 22, 14, x - 2, 16, z, glassMat);
       addBox(g, 11, 32, 11, x + 2, 26, z, glassMat);
@@ -583,7 +583,7 @@ export class PolishCityWorld {
     blocks.forEach((b, i) => {
       const g = new THREE.Group();
       const baseCol = cols[i % cols.length];
-      addBox(g, b.w, b.h, b.d, b.x, b.h / 2, b.z, getKamienicaMaterial(baseCol, 0x3b342c));
+      addBox(g, b.w, b.h, b.d, b.x, b.h / 2, b.z, getKamienicaMaterial(baseCol, { repeatX: 1, repeatY: 1 }));
       addBox(g, b.w + 0.8, 1.4, b.d + 0.8, b.x, b.h + 0.7, b.z, 0x8a3829);
       const sg = signs[i % signs.length];
       const bg = sg === 'ŻABKA' ? '#0a6c34' : '#24292e';
@@ -611,6 +611,16 @@ export class PolishCityWorld {
     this.addAABB(0, 192, 390, 3, 'perimeter');
     this.addAABB(-182, 16, 3, 360, 'perimeter');
     this.addAABB(182, 16, 3, 360, 'perimeter');
+
+    // Real roadworks barricades at every outer road exit so borders look authentic from player's view!
+    for (const r of this.cfg.roadsNS) {
+      this.buildRoadworksGate(r.x, -160, r.width + 2, 0, 'ROBOTY DROGOWE');
+      this.buildRoadworksGate(r.x, 190, r.width + 2, Math.PI, 'OBJAZD');
+    }
+    for (const r of this.cfg.roadsEW) {
+      this.buildRoadworksGate(-180, r.z, r.width + 2, Math.PI / 2, 'ROBOTY DROGOWE');
+      this.buildRoadworksGate(180, r.z, r.width + 2, -Math.PI / 2, 'OBJAZD');
+    }
   }
 
   buildRoadworksGate(cx, cz, width, rotY = 0, label = 'ROBOTY DROGOWE') {
