@@ -101,6 +101,8 @@ export class SmashyWarszawaGame {
     this.particles = [];
     this.skidMarks = [];
     this.shells = [];
+    this.shockwaves = [];
+    this.crashDebris = [];
     this.roadblockProps = [];
     this.destructibles = [];
     this.streetRubble = [];
@@ -122,6 +124,10 @@ export class SmashyWarszawaGame {
       depthWrite: false,
     });
     this.particleGeo = new THREE.BoxGeometry(1, 1, 1);
+    this.shockRingGeo = new THREE.RingGeometry(0.65, 1.0, 20);
+    this.debrisPanelGeo = new THREE.BoxGeometry(0.95, 0.14, 0.65);
+    this.debrisWheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 8);
+    this.debrisWheelMat = stdMat(0x1f2226, { roughness: 0.95 });
 
     this.initScene();
     this.rubbleGroup = new THREE.Group();
@@ -313,6 +319,11 @@ export class SmashyWarszawaGame {
       turbo: 55, // start with half turbo ready for instant fun!
       turboActive: 0,
       drifting: false,
+      hopY: 0,
+      hopVy: 0,
+      impactRoll: 0,
+      impactRollVel: 0,
+      impactPitch: 0,
       steerVisual: 0,
       r: isPlane ? 2.2 : spec.width * 0.56,
       hitFlash: 0,
@@ -379,6 +390,7 @@ export class SmashyWarszawaGame {
     this.persistSave();
 
     // Cleanly tear down old city world & trams and rebuild new city!
+    this.clearCrashFX();
     this.resetBuildings();
     if (this.world && this.world.dispose) this.world.dispose();
     this.world = cityId === 'bydgoszcz' ? new BydgoszczWorld(this.scene) : new WarsawWorld(this.scene);
@@ -427,9 +439,16 @@ export class SmashyWarszawaGame {
       const laneOffset = road.tram ? 8.2 : 4.2;
 
       const built = isBus ? createWarsawBusMesh() : createCivilianCarMesh(i * 3 + 1);
+      let bodyColor = isBus ? 0xf2c21a : 0xd6d2ca;
+      built.body?.traverse((obj) => {
+        if (obj.isMesh && obj.material?.color && bodyColor === (isBus ? 0xf2c21a : 0xd6d2ca)) {
+          bodyColor = obj.material.color.getHex();
+        }
+      });
       const car = {
         mesh: built.root,
         body: built.body,
+        bodyColor,
         isBus,
         axis: isNS ? 'z' : 'x',
         road,
@@ -444,8 +463,17 @@ export class SmashyWarszawaGame {
         halfLen: built.length / 2,
         vx: 0,
         vz: 0,
+        y: 0,
+        vy: 0,
+        roll: 0,
+        rollVel: 0,
+        pitch: 0,
+        pitchVel: 0,
+        spinVel: 0,
         knockedTimer: 0,
         nearMissCooldown: 0,
+        hitEnemyCooldown: 0,
+        skidTimer: 0,
       };
       // Avoid spawning right on top of player or roundabouts
       if (Math.hypot(car.x - this.city.spawn.x, car.z - this.city.spawn.z) < 28) {
@@ -578,9 +606,17 @@ export class SmashyWarszawaGame {
       blueMat: built.blueMat || null,
       x,
       z,
+      y: 0,
       vx: 0,
+      vy: 0,
       vz: 0,
       angle,
+      roll: 0,
+      rollVel: 0,
+      pitch: 0,
+      pitchVel: 0,
+      spinVel: 0,
+      bounceCount: 0,
       speed: 0,
       maxSpeed,
       hp: maxHp,
@@ -593,6 +629,7 @@ export class SmashyWarszawaGame {
       fireCooldown: 3.5,
       hitCooldown: 0,
       smokeTimer: 0,
+      skidTimer: 0,
     });
   }
 
@@ -762,6 +799,7 @@ export class SmashyWarszawaGame {
     this.shells = [];
     for (const m of this.skidMarks) this.scene.remove(m);
     this.skidMarks = [];
+    this.clearCrashFX();
 
     this.world.resetProps();
     this.world.resetZoneGates();
@@ -1620,12 +1658,32 @@ export class SmashyWarszawaGame {
       return;
     }
 
-    // Visual update + chassis body roll & pitch
-    p.mesh.position.set(p.x, p.y, p.z);
+    // Visual update + chassis hop, roll & pitch punch from impacts
+    if (!p.isPlane) {
+      if (p.hopY > 0 || p.hopVy !== 0) {
+        p.hopVy -= 34 * dt;
+        p.hopY += p.hopVy * dt;
+        if (p.hopY <= 0) {
+          p.hopY = 0;
+          if (p.hopVy < -6) {
+            this.spawnSmoke(p.x, 0.35, p.z, 0xc8c2b8, 0.7, 0.35);
+            p.hopVy = -p.hopVy * 0.25;
+          } else {
+            p.hopVy = 0;
+          }
+        }
+      }
+      // Spring-damper body rock on crash
+      p.impactRollVel += (-p.impactRoll * 65 - p.impactRollVel * 9.5) * dt;
+      p.impactRoll += p.impactRollVel * dt;
+      p.impactPitch *= Math.exp(-9 * dt);
+    }
+
+    p.mesh.position.set(p.x, p.y + (p.isPlane ? 0 : p.hopY), p.z);
     p.mesh.rotation.y = p.angle;
     p.steerVisual += (steerInput * 0.11 * speedFactor - p.steerVisual) * Math.min(1, dt * 10);
-    p.body.rotation.z = -p.steerVisual;
-    p.body.rotation.x = gas ? -0.045 : down ? 0.055 : 0;
+    p.body.rotation.z = -p.steerVisual + (p.isPlane ? 0 : p.impactRoll);
+    p.body.rotation.x = (gas ? -0.045 : down ? 0.055 : 0) + (p.isPlane ? 0 : p.impactPitch);
 
     if (p.hp <= 0) {
       this.triggerGameOver('ROZBITY!');
@@ -1743,8 +1801,42 @@ export class SmashyWarszawaGame {
 
       if (!e.alive) {
         e.wreckTimer -= dt;
-        if (Math.random() < 0.25) {
-          this.spawnSmoke(e.x + (Math.random() - 0.5) * 1.4, 1.3, e.z + (Math.random() - 0.5) * 1.4, 0x2a2a2a, 0.9, 0.8);
+        // Dramatic airborne flip, bounce & skid for wrecked police/SWAT/tank!
+        e.x += e.vx * dt;
+        e.z += e.vz * dt;
+        const air = e.y > 0.02;
+        e.vx *= Math.exp(-(air ? 0.55 : 3.4) * dt);
+        e.vz *= Math.exp(-(air ? 0.55 : 3.4) * dt);
+        e.vy -= 30 * dt;
+        e.y += e.vy * dt;
+        e.angle += e.spinVel * dt;
+        e.roll += e.rollVel * dt;
+        e.pitch += e.pitchVel * dt;
+        const restY = Math.min(0.95, 0.55 * Math.abs(Math.sin(e.roll)) + 0.35 * Math.abs(Math.sin(e.pitch)));
+        if (e.y <= restY) {
+          e.y = restY;
+          if (e.vy < -5.5 && e.bounceCount < 2) {
+            e.bounceCount++;
+            e.vy = -e.vy * 0.38;
+            e.rollVel *= 0.58;
+            e.pitchVel *= 0.58;
+            e.spinVel *= 0.62;
+            this.spawnParticles(e.x, 0.4, e.z, 0xffe066, 8, 12, 0.32, 0.32);
+            this.spawnSmoke(e.x, 0.55, e.z, 0x9b948a, 1.15, 0.65);
+            this.addSkidMark(e.x, e.z, e.angle);
+          } else {
+            e.vy = 0;
+            e.rollVel *= Math.exp(-6 * dt);
+            e.pitchVel *= Math.exp(-6 * dt);
+            e.spinVel *= Math.exp(-5 * dt);
+          }
+        }
+        e.mesh.position.set(e.x, e.y, e.z);
+        e.mesh.rotation.order = 'YXZ';
+        e.mesh.rotation.set(e.pitch, e.angle, e.roll);
+
+        if (Math.random() < 0.35) {
+          this.spawnSmoke(e.x + (Math.random() - 0.5) * 1.6, e.y + 1.1, e.z + (Math.random() - 0.5) * 1.6, Math.random() > 0.2 ? 0x262422 : 0xff6b1a, 0.95, 0.85);
         }
         if (e.wreckTimer <= 0) {
           this.scene.remove(e.mesh);
@@ -1840,9 +1932,10 @@ export class SmashyWarszawaGame {
         }
       }
 
-      // Enemy-vs-enemy gentle separation
+      // Enemy-vs-enemy separation + sparks when police cars slam each other!
       for (let j = i - 1; j >= 0; j--) {
         const o = this.enemies[j];
+        if (!o.alive) continue;
         const dx = e.x - o.x;
         const dz = e.z - o.z;
         const dist = Math.hypot(dx, dz);
@@ -1855,6 +1948,17 @@ export class SmashyWarszawaGame {
           e.z += nz * push;
           o.x -= nx * push;
           o.z -= nz * push;
+          const relSpd = Math.hypot(e.vx - o.vx, e.vz - o.vz);
+          if (relSpd > 9) {
+            e.vx += nx * 5.5;
+            e.vz += nz * 5.5;
+            o.vx -= nx * 5.5;
+            o.vz -= nz * 5.5;
+            e.rollVel += (Math.random() - 0.5) * 3.5;
+            o.rollVel += (Math.random() - 0.5) * 3.5;
+            this.spawnCrashFX((e.x + o.x) / 2, 1.0, (e.z + o.z) / 2, Math.min(0.75, relSpd / 28), o.type === 'swat' ? 0x2c3645 : 0x2b6cb0, o.type === 'police');
+            this.sound.playImpact(Math.min(0.65, relSpd / 35));
+          }
         }
       }
 
@@ -1875,19 +1979,42 @@ export class SmashyWarszawaGame {
         const rvx = p.vx - e.vx;
         const rvz = p.vz - e.vz;
         const relSpd = Math.hypot(rvx, rvz);
-        const impulse = Math.max(10, relSpd * 0.85);
+        const impulse = Math.max(12, relSpd * 0.92);
 
         const pMass = p.spec.mass * (p.turboActive > 0 ? 2.5 : 1);
         const totalMass = pMass + e.mass;
         p.vx += nx * impulse * (e.mass / totalMass);
         p.vz += nz * impulse * (e.mass / totalMass);
-        e.vx -= nx * impulse * (pMass / totalMass) * 1.15;
-        e.vz -= nz * impulse * (pMass / totalMass) * 1.15;
+        e.vx -= nx * impulse * (pMass / totalMass) * 1.25;
+        e.vz -= nz * impulse * (pMass / totalMass) * 1.25;
 
-        this.sound.playImpact(relSpd / 32);
-        haptic(relSpd > 26 ? 'heavy' : 'medium');
-        this.shakeAmount = Math.max(this.shakeAmount, Math.min(1.1, relSpd / 30));
-        this.spawnParticles((p.x + e.x) / 2, 1.0, (p.z + e.z) / 2, 0xffe066, 7, 13, 0.35, 0.35);
+        // Spectacular visual crunch: sparks, flying body panels, shockwave, jolt & tilt!
+        const impactPower = Math.min(1.8, Math.max(0.45, (relSpd / 24) * (p.turboActive > 0 ? 1.45 : 1)));
+        const hitX = (p.x + e.x) / 2;
+        const hitZ = (p.z + e.z) / 2;
+        const accentColor = e.type === 'tank' ? 0x5c6f3e : e.type === 'swat' ? 0x2c3645 : 0x2b6cb0;
+        this.spawnCrashFX(hitX, 1.05, hitZ, impactPower, accentColor, e.type === 'police');
+        this.addSkidMark(e.x, e.z, e.angle);
+
+        // Suspension jolt & hop on both vehicles
+        if (relSpd > 10) {
+          const hopBoost = Math.min(6.5, (relSpd / 32) * 5.2);
+          if (p.hopY <= 0.05) p.hopVy = Math.max(p.hopVy, hopBoost * (e.mass / totalMass) * 1.2);
+          p.impactRollVel += (nx * Math.cos(p.angle) - nz * Math.sin(p.angle)) * Math.min(5.5, relSpd * 0.16);
+          p.impactPitch += (nx * Math.sin(p.angle) + nz * Math.cos(p.angle)) * 0.14;
+          if (e.y <= 0.08 && e.type !== 'tank') {
+            e.vy = Math.max(e.vy, hopBoost * (pMass / totalMass) * 1.45);
+          }
+          e.rollVel += (Math.random() > 0.5 ? 1 : -1) * Math.min(5.0, impactPower * 3.8);
+          e.spinVel += (Math.random() - 0.5) * Math.min(4.2, impactPower * 3.0);
+        }
+        if (relSpd > 24 || p.isTank || p.turboActive > 0) {
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.028);
+        }
+
+        this.sound.playImpact(Math.min(1.25, relSpd / 28));
+        haptic(relSpd > 24 ? 'heavy' : 'medium');
+        this.shakeAmount = Math.max(this.shakeAmount, Math.min(1.35, relSpd / 24));
 
         // Ramming damage with cooldown so cars don't shred instantly in one frame!
         if (e.hitCooldown <= 0) {
@@ -1917,8 +2044,22 @@ export class SmashyWarszawaGame {
         }
       }
 
-      e.mesh.position.set(e.x, 0, e.z);
-      e.mesh.rotation.y = e.angle;
+      // Smooth alive hop & wobble decay
+      if (e.alive) {
+        if (e.y > 0 || e.vy !== 0) {
+          e.vy -= 34 * dt;
+          e.y += e.vy * dt;
+          if (e.y <= 0) { e.y = 0; e.vy = 0; }
+        }
+        e.roll *= Math.exp(-9 * dt);
+        e.roll += e.rollVel * dt;
+        e.rollVel *= Math.exp(-8 * dt);
+        e.angle += e.spinVel * dt;
+        e.spinVel *= Math.exp(-7 * dt);
+        e.mesh.position.set(e.x, e.y, e.z);
+        e.mesh.rotation.order = 'YXZ';
+        e.mesh.rotation.set(0, e.angle, Math.max(-0.4, Math.min(0.4, e.roll)));
+      }
     }
   }
 
@@ -1926,8 +2067,8 @@ export class SmashyWarszawaGame {
     e.alive = false;
     e.wreckTimer = 8.0;
     this.wreckedEnemies++;
-    this.hitstopTimer = 0.04;
-    this.shakeAmount = 1.4;
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.048);
+    this.shakeAmount = Math.max(this.shakeAmount, 1.55);
     this.sound.playExplosion();
     haptic('heavy');
     this.addScore(e.type === 'tank' ? 800 : e.type === 'swat' ? 400 : 250, true);
@@ -1935,9 +2076,22 @@ export class SmashyWarszawaGame {
     this.player.turbo = Math.min(100, this.player.turbo + 22);
     this.runCoins += e.type === 'tank' ? 20 : e.type === 'swat' ? 8 : 5;
 
-    this.spawnParticles(e.x, 1.4, e.z, 0xff6b1a, 18, 18, 0.8, 0.75);
-    this.spawnParticles(e.x, 1.6, e.z, 0xffd026, 12, 16, 0.65, 0.6);
-    this.spawnParticles(e.x, 1.0, e.z, 0x222222, 12, 12, 0.85, 0.9);
+    // Launch wreck upward into a cinematic barrel roll / spin!
+    const launchBoost = e.type === 'tank' ? 8.5 : e.type === 'swat' ? 11.5 : 15.0;
+    e.vy = launchBoost + Math.random() * 3.5;
+    e.vx += (Math.random() - 0.5) * 8;
+    e.vz += (Math.random() - 0.5) * 8;
+    e.rollVel = (Math.random() > 0.5 ? 1 : -1) * (e.type === 'tank' ? 3.2 : 7.5);
+    e.pitchVel = (Math.random() - 0.5) * (e.type === 'tank' ? 2.6 : 5.5);
+    e.spinVel = (Math.random() > 0.5 ? 1 : -1) * (e.type === 'tank' ? 2.8 : 6.2);
+    e.bounceCount = 0;
+
+    // Shockwave ring + fireball + flying car panels/wheels/lightbar!
+    const accent = e.type === 'tank' ? 0x5c6f3e : e.type === 'swat' ? 0x2c3645 : 0x2b6cb0;
+    this.spawnCrashFX(e.x, 1.2, e.z, e.type === 'tank' ? 2.1 : 1.65, accent, e.type === 'police');
+    this.spawnParticles(e.x, 1.4, e.z, 0xff6b1a, 20, 20, 0.85, 0.8);
+    this.spawnParticles(e.x, 1.6, e.z, 0xffd026, 14, 18, 0.65, 0.62);
+    this.spawnParticles(e.x, 1.0, e.z, 0x222222, 12, 14, 0.85, 0.95);
     this.addScorchMark(e.x, e.z);
 
     // Darken charred wreckage
@@ -2091,15 +2245,22 @@ export class SmashyWarszawaGame {
         const nz = dist > 0.01 ? dz / dist : 0;
         this.player.x += nx * (this.player.r - dist);
         this.player.z += nz * (this.player.r - dist);
-        this.player.vx = nx * 24;
-        this.player.vz = nz * 24;
+        this.player.vx = nx * 26;
+        this.player.vz = nz * 26;
+        this.player.hopVy = Math.max(this.player.hopVy, 6.2);
+        this.player.impactRollVel += (nx > 0 ? -1 : 1) * 5.8;
+        this.player.impactPitch += 0.16;
         if (this.player.invuln <= 0 && this.player.turboActive <= 0) {
           this.player.hp -= 12;
           this.player.invuln = 0.45;
         }
-        this.sound.playImpact(1.0);
-        this.shakeAmount = Math.max(this.shakeAmount, 0.9);
-        this.spawnParticles(cx, 1.1, cz, 0xffe066, 9, 14, 0.35, 0.4);
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.04);
+        this.sound.playImpact(1.15);
+        haptic('heavy');
+        this.shakeAmount = Math.max(this.shakeAmount, 1.25);
+        this.spawnCrashFX(cx, 1.2, cz, 1.45, 0xffd026, false);
+        this.spawnParticles(cx, 1.4, cz, 0x8fe8ff, 12, 18, 0.36, 0.45);
+        this.addSkidMark(this.player.x, this.player.z, this.player.angle);
       }
     }
   }
@@ -2107,16 +2268,74 @@ export class SmashyWarszawaGame {
   updateCivilianTraffic(dt) {
     for (const c of this.civilianCars) {
       if (c.nearMissCooldown > 0) c.nearMissCooldown -= dt;
+      if (c.hitEnemyCooldown > 0) c.hitEnemyCooldown -= dt;
 
       if (c.knockedTimer > 0) {
         c.knockedTimer -= dt;
         c.x += c.vx * dt;
         c.z += c.vz * dt;
-        c.vx *= Math.exp(-3.2 * dt);
-        c.vz *= Math.exp(-3.2 * dt);
-        c.angle += dt * 2.5;
-        c.mesh.position.set(c.x, 0, c.z);
-        c.mesh.rotation.y = c.angle;
+        const airborne = c.y > 0.04;
+        c.vx *= Math.exp(-(airborne ? 0.85 : 3.2) * dt);
+        c.vz *= Math.exp(-(airborne ? 0.85 : 3.2) * dt);
+        c.vy -= 30 * dt;
+        c.y += c.vy * dt;
+        c.angle += c.spinVel * dt;
+        c.roll += c.rollVel * dt;
+        c.pitch += c.pitchVel * dt;
+
+        // Bounce off asphalt with spark & dust burst!
+        if (c.y <= 0) {
+          c.y = 0;
+          if (c.vy < -5.0) {
+            c.vy = -c.vy * 0.42;
+            c.rollVel *= 0.62;
+            c.pitchVel *= 0.62;
+            this.spawnParticles(c.x, 0.35, c.z, 0xffe066, 6, 10, 0.28, 0.28);
+            this.spawnSmoke(c.x, 0.45, c.z, 0xc8c0b4, 0.9, 0.5);
+          } else {
+            c.vy = 0;
+            c.roll *= Math.exp(-6 * dt);
+            c.pitch *= Math.exp(-6 * dt);
+            c.rollVel *= Math.exp(-7 * dt);
+            c.pitchVel *= Math.exp(-7 * dt);
+          }
+        }
+        c.skidTimer -= dt;
+        if (!airborne && Math.hypot(c.vx, c.vz) > 8 && c.skidTimer <= 0) {
+          c.skidTimer = 0.09;
+          this.addSkidMark(c.x, c.z, c.angle);
+        }
+
+        // Chain collision: launched civilian car slams into nearby police!
+        if (c.hitEnemyCooldown <= 0 && Math.hypot(c.vx, c.vz) > 10) {
+          for (const e of this.enemies) {
+            if (!e.alive) continue;
+            if (Math.hypot(e.x - c.x, e.z - c.z) < e.r + c.r + 0.4) {
+              c.hitEnemyCooldown = 0.4;
+              e.vx += c.vx * 0.55;
+              e.vz += c.vz * 0.55;
+              e.hp -= 40;
+              e.rollVel += (Math.random() > 0.5 ? 1 : -1) * 4.5;
+              this.spawnCrashFX((e.x + c.x) / 2, 1.0, (e.z + c.z) / 2, 1.1, c.bodyColor, e.type === 'police');
+              this.sound.playImpact(0.8);
+              if (e.hp <= 0) this.wreckEnemy(e);
+              break;
+            }
+          }
+        }
+
+        if (c.knockedTimer <= 0) {
+          c.y = 0;
+          c.vy = 0;
+          c.roll = 0;
+          c.pitch = 0;
+          c.rollVel = 0;
+          c.pitchVel = 0;
+          c.spinVel = 0;
+        }
+        c.mesh.position.set(c.x, c.y, c.z);
+        c.mesh.rotation.order = 'YXZ';
+        c.mesh.rotation.set(c.pitch, c.angle, c.roll);
         continue;
       }
 
@@ -2146,9 +2365,10 @@ export class SmashyWarszawaGame {
       }
 
       c.mesh.position.set(c.x, 0, c.z);
-      c.mesh.rotation.y = c.angle;
+      c.mesh.rotation.order = 'XYZ';
+      c.mesh.rotation.set(0, c.angle, 0);
 
-      // Player interactions: near miss bonus OR ramming! (planes soar safely over traffic!)
+      // Player interactions: near miss bonus OR spectacular ramming! (planes soar safely over traffic!)
       if (this.state === 'playing' && this.player && !this.player.isPlane) {
         const p = this.player;
         const dx = p.x - c.x;
@@ -2160,18 +2380,33 @@ export class SmashyWarszawaGame {
           const nz = dist > 0.01 ? dz / dist : 0;
           p.x += nx * (minD - dist) * 0.6;
           p.z += nz * (minD - dist) * 0.6;
-          c.vx = -nx * Math.max(16, Math.abs(p.speed) * 0.8);
-          c.vz = -nz * Math.max(16, Math.abs(p.speed) * 0.8);
-          c.knockedTimer = 1.4;
-          p.vx *= 0.82;
-          p.vz *= 0.82;
+          const hitSpd = Math.max(16, Math.abs(p.speed));
+          const boostMult = (p.turboActive > 0 ? 1.55 : 1) * (p.isTank ? 1.65 : p.spec.mass >= 2.0 ? 1.25 : 1.0);
+          c.vx = -nx * hitSpd * 0.92 * boostMult;
+          c.vz = -nz * hitSpd * 0.92 * boostMult;
+          c.vy = (c.isBus ? 4.8 : 9.2) * Math.min(1.55, boostMult * (hitSpd / 28));
+          c.rollVel = (Math.random() > 0.5 ? 1 : -1) * (c.isBus ? 2.4 : 7.2) * Math.min(1.5, boostMult);
+          c.pitchVel = (Math.random() - 0.5) * (c.isBus ? 2.0 : 5.2);
+          c.spinVel = (Math.random() > 0.5 ? 1 : -1) * (c.isBus ? 3.0 : 6.4);
+          c.knockedTimer = c.isBus ? 1.6 : 1.95;
+          p.vx *= p.isTank ? 0.96 : p.turboActive > 0 ? 0.94 : 0.84;
+          p.vz *= p.isTank ? 0.96 : p.turboActive > 0 ? 0.94 : 0.84;
+          if (!p.isTank && p.hopY <= 0.05) {
+            p.hopVy = Math.max(p.hopVy, c.isBus ? 4.8 : 2.8);
+            p.impactRollVel += (Math.random() > 0.5 ? 1 : -1) * (c.isBus ? 4.2 : 2.6);
+          }
           if (p.turboActive <= 0 && p.invuln <= 0) {
             p.hp -= c.isBus ? 8 : 3.5;
             p.invuln = 0.2;
           }
-          this.sound.playImpact(c.isBus ? 0.85 : 0.55);
-          this.shakeAmount = Math.max(this.shakeAmount, 0.45);
-          this.spawnParticles(c.x, 1.0, c.z, 0xffe066, 6, 10, 0.35, 0.35);
+          if (hitSpd > 26 || p.turboActive > 0 || p.isTank) {
+            this.hitstopTimer = Math.max(this.hitstopTimer, 0.025);
+          }
+          this.sound.playImpact(Math.min(1.15, (c.isBus ? 0.95 : 0.65) * Math.min(1.3, hitSpd / 28)));
+          haptic(c.isBus || hitSpd > 26 ? 'heavy' : 'medium');
+          this.shakeAmount = Math.max(this.shakeAmount, Math.min(1.05, (c.isBus ? 0.85 : 0.58) * Math.min(1.3, hitSpd / 28)));
+          this.spawnCrashFX((p.x + c.x) / 2, 1.0, (p.z + c.z) / 2, Math.min(1.45, (c.isBus ? 1.2 : 0.85) * boostMult), c.bodyColor, false);
+          this.addSkidMark(c.x, c.z, c.angle);
           this.addScore(35, true);
           this.wantedHeat += 0.6;
         } else if (dist < minD + 2.6 && Math.abs(p.speed) > 26 && c.nearMissCooldown <= 0) {
@@ -2270,6 +2505,140 @@ export class SmashyWarszawaGame {
         pt.mesh.scale.multiplyScalar(0.95);
       }
     }
+
+    // Expanding impact shockwaves & tumbling car debris parts
+    this.updateCrashFX(dt);
+  }
+
+  spawnCrashFX(x, y, z, power = 1.0, accentColor = 0xc8ccd0, withLightbar = false) {
+    const pwr = Math.max(0.4, Math.min(2.2, power));
+
+    // 1. Expanding shockwave flash ring right on the asphalt
+    if (this.shockwaves.length > 14) {
+      const old = this.shockwaves.shift();
+      this.scene.remove(old.mesh);
+    }
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: pwr >= 1.3 ? 0xff9f1a : 0xffe680,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(this.shockRingGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, 0.26, z);
+    ring.scale.setScalar(0.9);
+    this.scene.add(ring);
+    this.shockwaves.push({
+      mesh: ring,
+      life: 0.28,
+      maxLife: 0.28,
+      endScale: 3.4 + pwr * 3.8,
+    });
+
+    // 2. Bright sparks + shattered glass shards + radiator steam
+    const sparkCount = Math.round(6 + pwr * 7);
+    this.spawnParticles(x, y, z, 0xffe066, sparkCount, 14 + pwr * 6, 0.28, 0.32);
+    this.spawnParticles(x, y + 0.15, z, 0xff6b1a, Math.round(sparkCount * 0.6), 12 + pwr * 5, 0.32, 0.36);
+    if (pwr >= 0.7) {
+      this.spawnParticles(x, y + 0.3, z, 0xbdefff, Math.round(4 + pwr * 3), 11 + pwr * 4, 0.24, 0.42);
+      this.spawnSmoke(x, y + 0.35, z, 0xe8e4dc, 0.85 + pwr * 0.45, 0.58);
+    }
+
+    // 3. Tumbling painted car body panels, wheels & police lightbar shards!
+    const partCount = Math.min(8, Math.round(2 + pwr * 2.8));
+    const panelMat = stdMat(accentColor ?? 0xd0d4d8, { roughness: 0.55, metalness: 0.25 });
+    for (let i = 0; i < partCount; i++) {
+      if (this.crashDebris.length > 48) {
+        const old = this.crashDebris.shift();
+        this.scene.remove(old.mesh);
+      }
+      let mesh;
+      if (withLightbar && i === 0) {
+        const lightColor = Math.random() > 0.5 ? 0xff2e2e : 0x2f80ff;
+        mesh = new THREE.Mesh(
+          this.debrisPanelGeo,
+          stdMat(lightColor, { emissive: lightColor, emissiveIntensity: 0.9 })
+        );
+        mesh.scale.set(0.55, 0.9, 0.45);
+      } else if (i === 1 && pwr >= 0.95) {
+        mesh = new THREE.Mesh(this.debrisWheelGeo, this.debrisWheelMat);
+      } else {
+        mesh = new THREE.Mesh(this.debrisPanelGeo, i % 3 === 2 ? this.debrisWheelMat : panelMat);
+        const s = 0.55 + Math.random() * 0.65;
+        mesh.scale.set(s, 1, s);
+      }
+      mesh.position.set(x + (Math.random() - 0.5) * 0.9, y + 0.2, z + (Math.random() - 0.5) * 0.9);
+      mesh.castShadow = true;
+      this.scene.add(mesh);
+
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 8 + Math.random() * (10 + pwr * 6);
+      this.crashDebris.push({
+        mesh,
+        vx: Math.cos(ang) * spd,
+        vy: 7 + Math.random() * (6 + pwr * 5),
+        vz: Math.sin(ang) * spd,
+        rx: (Math.random() - 0.5) * 14,
+        ry: (Math.random() - 0.5) * 12,
+        rz: (Math.random() - 0.5) * 14,
+        life: 1.55 + Math.random() * 0.6,
+        maxLife: 2.15,
+      });
+    }
+  }
+
+  updateCrashFX(dt) {
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const sw = this.shockwaves[i];
+      sw.life -= dt;
+      if (sw.life <= 0) {
+        this.scene.remove(sw.mesh);
+        this.shockwaves.splice(i, 1);
+        continue;
+      }
+      const prog = 1 - sw.life / sw.maxLife;
+      const s = 0.9 + prog * sw.endScale;
+      sw.mesh.scale.setScalar(s);
+      sw.mesh.material.opacity = (1 - prog) * 0.85;
+    }
+
+    for (let i = this.crashDebris.length - 1; i >= 0; i--) {
+      const d = this.crashDebris[i];
+      d.life -= dt;
+      if (d.life <= 0) {
+        this.scene.remove(d.mesh);
+        this.crashDebris.splice(i, 1);
+        continue;
+      }
+      d.vy -= 32 * dt;
+      d.mesh.position.x += d.vx * dt;
+      d.mesh.position.y += d.vy * dt;
+      d.mesh.position.z += d.vz * dt;
+      d.mesh.rotation.x += d.rx * dt;
+      d.mesh.rotation.y += d.ry * dt;
+      d.mesh.rotation.z += d.rz * dt;
+      if (d.mesh.position.y < 0.16) {
+        d.mesh.position.y = 0.16;
+        d.vy = Math.abs(d.vy) > 2.5 ? -d.vy * 0.42 : 0;
+        d.vx *= 0.68;
+        d.vz *= 0.68;
+        d.rx *= 0.55;
+        d.ry *= 0.55;
+        d.rz *= 0.55;
+      }
+      if (d.life < 0.35) {
+        d.mesh.scale.multiplyScalar(0.92);
+      }
+    }
+  }
+
+  clearCrashFX() {
+    for (const sw of this.shockwaves) this.scene.remove(sw.mesh);
+    this.shockwaves = [];
+    for (const d of this.crashDebris) this.scene.remove(d.mesh);
+    this.crashDebris = [];
   }
 
   isPlayerOccluded(px, pz, camX, camY, camZ) {
