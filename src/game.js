@@ -1163,13 +1163,22 @@ export class SmashyWarszawaGame {
       simpleTurbo.addEventListener('pointercancel', clr);
     }
 
-    // Expandable map click bindings (pauses game!)
+    // Expandable map click/tap bindings (pauses game!)
     const minimapBtn = document.getElementById('minimap-btn');
     if (minimapBtn) {
+      minimapBtn.addEventListener('pointerdown', (ev) => {
+        ev.stopPropagation();
+      });
       minimapBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         this.sound.unlock();
         if (this.state === 'playing' || this.state === 'map') this.toggleMap();
+      });
+      minimapBtn.addEventListener('keydown', (ev) => {
+        if ((ev.key === 'Enter' || ev.key === ' ') && (this.state === 'playing' || this.state === 'map')) {
+          ev.preventDefault();
+          this.toggleMap();
+        }
       });
     }
     const closeMapBtn = document.getElementById('btn-close-map');

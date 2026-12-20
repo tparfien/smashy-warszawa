@@ -426,6 +426,8 @@
     }
 
     .hud-top {
+      position: relative;
+      z-index: 18;
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
@@ -653,6 +655,7 @@
     /* BOTTOM: MINIMAP & KEY HINTS */
     .hud-bottom {
       position: fixed;
+      z-index: 18;
       left: 16px;
       right: 16px;
       bottom: 16px;
@@ -670,6 +673,7 @@
       box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
       position: relative;
       pointer-events: auto;
+      touch-action: manipulation;
       cursor: pointer;
       transition: transform 0.12s ease, border-color 0.12s ease;
     }
@@ -777,7 +781,7 @@
       display: none;
       position: fixed;
       inset: 0;
-      z-index: 9;
+      z-index: 1;
       pointer-events: none;
     }
 
@@ -1281,6 +1285,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=2"></script>
+  <script type="module" src="./src/game.js?v=3"></script>
 </body>
 </html>
