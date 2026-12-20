@@ -304,28 +304,24 @@ export class WarsawWorld {
       this.scene.add(grass);
 
       if (isDmow) {
-        // Rondo Dmowskiego red-white center strictly layered BELOW tram beds (ZERO z-fighting!)
+        // Rondo Dmowskiego red quadrant border strictly BELOW tramway crossing (ZERO z-fighting!)
         const flowers = new THREE.Mesh(
-          new THREE.CylinderGeometry(6.8, 6.8, 0.08, 24),
+          new THREE.CylinderGeometry(7.2, 7.2, 0.08, 24),
           stdMat(0xd42b2b, { roughness: 0.8 })
         );
         flowers.position.set(rb.x, 0.136, rb.z); // top = 0.176
         this.scene.add(flowers);
-        const whiteRing = new THREE.Mesh(
-          new THREE.CylinderGeometry(4.2, 4.2, 0.08, 24),
-          stdMat(0xf5f5f5, { roughness: 0.8 })
-        );
-        whiteRing.position.set(rb.x, 0.146, rb.z); // top = 0.186
-        this.scene.add(whiteRing);
 
         // Continuous flush tram bed & gleaming steel rails with strict Y separation (no flicker!)
         const railMat = stdMat(COLORS.tramTrack, { roughness: 0.4, metalness: 0.65 });
         const crossLen = rb.outerRadius * 2;
         addBox(this.scene, 7.6, 0.08, crossLen, rb.x, 0.156, rb.z, 0x52565b, { castShadow: false }); // N-S top = 0.196
         addBox(this.scene, crossLen, 0.08, 7.6, rb.x, 0.164, rb.z, 0x52565b, { castShadow: false }); // E-W top = 0.204
+        // Crisp solid square tram crossing plate right over the center (top = 0.208)
+        addBox(this.scene, 7.8, 0.04, 7.8, rb.x, 0.188, rb.z, 0x4b4f55, { castShadow: false });
         for (const off of [-2.4, -1.0, 1.0, 2.4]) {
-          addBox(this.scene, 0.18, 0.04, crossLen, rb.x + off, 0.194, rb.z, railMat, { castShadow: false }); // N-S top = 0.214
-          addBox(this.scene, crossLen, 0.04, 0.18, rb.x, 0.200, rb.z + off, railMat, { castShadow: false }); // E-W top = 0.220
+          addBox(this.scene, 0.18, 0.04, crossLen, rb.x + off, 0.196, rb.z, railMat, { castShadow: false }); // N-S top = 0.216
+          addBox(this.scene, crossLen, 0.04, 0.18, rb.x, 0.202, rb.z + off, railMat, { castShadow: false }); // E-W top = 0.222
         }
         // No solid center collider: players can naturally cut/jump straight across Rondo Dmowskiego!
       } else if (rb.id === 'de_gaulle') {

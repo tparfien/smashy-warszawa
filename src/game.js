@@ -27,8 +27,8 @@ import {
   createPickupMesh,
   stdMat,
 } from './models.js';
-import { WarsawWorld } from './world.js';
-import { BydgoszczWorld } from './bydgoszcz.js';
+import { WarsawWorld } from './world.js?v=2';
+import { BydgoszczWorld } from './bydgoszcz.js?v=2';
 import {
   haptic,
   getSafePixelRatio,
