@@ -14,14 +14,14 @@ import {
   CITY_CONFIGS,
   CITY_ORDER,
   BYDGOSZCZ_RIVER,
-} from './constants.js?v=12';
-import { SoundEngine } from './audio.js?v=12';
+} from './constants.js?v=13';
+import { SoundEngine } from './audio.js?v=13';
 import {
   getKamienicaMaterial,
   getGlassTowerMaterial,
   getAsphaltMaterial,
   getPlazaTileMaterial,
-} from './textures.js?v=12';
+} from './textures.js?v=13';
 import {
   createPlayerVehicleMesh,
   createPoliceCarMesh,
@@ -33,17 +33,33 @@ import {
   createWarsawTramMesh,
   createPickupMesh,
   stdMat,
-} from './models.js?v=12';
-import { WarsawWorld } from './world.js?v=12';
-import { BydgoszczWorld } from './bydgoszcz.js?v=12';
-import { PolishCityWorld } from './cities_pl.js?v=12';
+} from './models.js?v=13';
+import { WarsawWorld } from './world.js?v=13';
+import { BydgoszczWorld } from './bydgoszcz.js?v=13';
+import { PolishCityWorld } from './cities_pl.js?v=13';
 import {
   haptic,
   getSafePixelRatio,
   initNativeShell,
   loadNativeSave,
   saveNativeValue,
-} from './native.js?v=12';
+  isNativeIOS,
+  GC_ACHIEVEMENTS,
+  gcAuthenticate,
+  gcSubmitScore,
+  gcShowLeaderboard,
+  gcUnlockAchievement,
+} from './native.js?v=13';
+import { cloud, mergeSaves } from './cloud.js?v=13';
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
 
 const SAVE_KEY = 'smashy_warszawa_save_v1';
 
@@ -186,6 +202,11 @@ export class SmashyWarszawaGame {
       },
     });
     this.hydrateNativeSave();
+    this.lbFilterCity = 'all';
+    this.cloudLbRows = null;
+    this.cloudLbStatus = 'idle';
+    this.cloudSyncTimer = null;
+    this.initCloudAndGameCenter();
 
     this.lastFrame = performance.now();
     this.loop = this.loop.bind(this);
@@ -300,7 +321,7 @@ export class SmashyWarszawaGame {
     };
   }
 
-  persistSave() {
+  persistSave(skipCloud = false) {
     if (this.cityId && this.save.cities) {
       this.saveCurrentCityGarage();
     }
@@ -311,6 +332,7 @@ export class SmashyWarszawaGame {
       // ignore
     }
     saveNativeValue(SAVE_KEY, json);
+    if (!skipCloud) this.scheduleCloudPush();
   }
 
   async hydrateNativeSave() {
@@ -318,21 +340,106 @@ export class SmashyWarszawaGame {
     if (!raw) return;
     try {
       const parsed = JSON.parse(raw);
-      if ((parsed.bestScore || 0) > this.save.bestScore || (parsed.totalCoins || 0) > this.save.totalCoins) {
-        this.save = {
-          bestScore: Math.max(this.save.bestScore, parsed.bestScore || 0),
-          totalCoins: Math.max(this.save.totalCoins, parsed.totalCoins || 0),
-          unlocked: Array.from(new Set([...this.save.unlocked, ...(Array.isArray(parsed.unlocked) ? parsed.unlocked : [])])),
-          selectedVehicleId: parsed.selectedVehicleId || this.save.selectedVehicleId,
-          cityId: parsed.cityId === 'bydgoszcz' ? 'bydgoszcz' : this.save.cityId,
-          upgrades: { ...(parsed.upgrades || {}), ...(this.save.upgrades || {}) },
-        };
-        this.renderGarageUI();
-        this.updateHUD();
-      }
+      this.save = mergeSaves(this.save, parsed);
+      this.loadCityGarageIntoActive();
+      this.applyCityBranding();
+      this.renderGarageUI();
+      this.updateHUD();
     } catch {
       // ignore
     }
+  }
+
+  scheduleCloudPush() {
+    if (!cloud.isSignedIn()) return;
+    if (this.cloudSyncTimer) clearTimeout(this.cloudSyncTimer);
+    this.cloudSyncTimer = setTimeout(() => {
+      this.cloudSyncTimer = null;
+      if (cloud.isSignedIn()) {
+        cloud.pushSave(this.save).catch(() => {});
+      }
+    }, 1800);
+  }
+
+  async initCloudAndGameCenter() {
+    await cloud.hydrateNativeSession();
+    if (cloud.isSignedIn()) {
+      const valid = await cloud.ensureValidToken();
+      if (valid) {
+        this.syncWithCloud({ silent: true }).catch(() => {});
+      }
+    }
+    if (isNativeIOS()) {
+      gcAuthenticate().then((res) => {
+        if (res.authenticated && this.save.bestScore > 0) {
+          gcSubmitScore(this.save.bestScore).catch(() => {});
+        }
+        this.renderCloudStatus();
+      }).catch(() => {});
+    }
+    this.renderCloudStatus();
+  }
+
+  async syncWithCloud({ silent = false } = {}) {
+    if (!cloud.isSignedIn()) return false;
+    if (!silent) this.setCloudMessage('Synchronizuję z chmurą...', '');
+    const pulled = await cloud.pullSave();
+    if (pulled.ok && pulled.save) {
+      this.save = mergeSaves(this.save, pulled.save);
+      this.loadCityGarageIntoActive();
+      this.persistSave(true);
+      this.applyCityBranding();
+      this.renderGarageUI();
+      this.updateHUD();
+    }
+    const [profRes, pushRes] = await Promise.all([
+      cloud.syncProfile(this.save.profile?.nick || 'Kierowca', this.save.profile?.avatar || '🏎️'),
+      cloud.pushSave(this.save),
+    ]);
+    const ok = !!(profRes.ok || pushRes.ok);
+    if (!silent) {
+      this.setCloudMessage(
+        ok ? '✓ Zsynchronizowano z Supabase!' : 'Nie udało się zsynchronizować — spróbuj ponownie.',
+        ok ? 'ok' : 'err'
+      );
+    }
+    this.renderCloudStatus();
+    if (document.getElementById('profile-overlay') && !document.getElementById('profile-overlay').classList.contains('hidden')) {
+      this.renderProfileModal();
+      this.refreshGlobalLeaderboard();
+    }
+    return ok;
+  }
+
+  setCloudMessage(text, kind = '') {
+    const el = document.getElementById('cloud-msg');
+    if (!el) return;
+    el.textContent = text;
+    el.className = `cloud-msg${kind ? ` ${kind}` : ''}`;
+  }
+
+  renderCloudStatus() {
+    const badge = document.getElementById('cloud-status-badge');
+    const form = document.getElementById('cloud-auth-form');
+    const syncBtn = document.getElementById('btn-cloud-sync');
+    const logoutBtn = document.getElementById('btn-cloud-logout');
+    const gcBtn = document.getElementById('btn-gc-leaderboard');
+
+    const signedIn = cloud.isSignedIn();
+    const user = cloud.getUser();
+    if (badge) {
+      if (signedIn) {
+        badge.className = 'cloud-badge online';
+        badge.textContent = `🟢 ${user?.email || 'Online'}`;
+      } else {
+        badge.className = 'cloud-badge';
+        badge.textContent = '🟡 Tryb lokalny';
+      }
+    }
+    form?.classList.toggle('hidden', signedIn);
+    syncBtn?.classList.toggle('hidden', !signedIn);
+    logoutBtn?.classList.toggle('hidden', !signedIn);
+    gcBtn?.classList.toggle('hidden', !isNativeIOS());
   }
 
   initScene() {
@@ -995,6 +1102,18 @@ export class SmashyWarszawaGame {
     this.save.totalCoins += totalEarned;
     this.recordLeaderboardEntry(finalScore, this.cityId, this.runTime);
     this.persistSave();
+    // Submit score to Apple Game Center & Supabase Cloud (non-blocking)
+    gcSubmitScore(Math.max(finalScore, this.save.bestScore)).catch(() => {});
+    if (cloud.isSignedIn()) {
+      cloud.submitScore({
+        nick: this.save.profile?.nick || 'Kierowca',
+        avatar: this.save.profile?.avatar || '🏎️',
+        cityId: this.cityId,
+        score: finalScore,
+        timeSec: this.runTime,
+      }).catch(() => {});
+      cloud.pushSave(this.save).catch(() => {});
+    }
 
     document.getElementById('go-title').textContent = reason;
     document.getElementById('go-score').textContent = finalScore.toLocaleString('pl-PL');
@@ -1224,9 +1343,58 @@ export class SmashyWarszawaGame {
       const val = (inp?.value || '').trim().slice(0, 16) || 'Kierowca';
       this.save.profile = { ...(this.save.profile || { avatar: '🏎️' }), nick: val };
       this.persistSave();
+      if (cloud.isSignedIn()) {
+        cloud.syncProfile(val, this.save.profile.avatar).catch(() => {});
+      }
       this.applyCityBranding();
       this.renderProfileModal();
       this.sound.playCoin();
+    });
+    document.getElementById('btn-cloud-login')?.addEventListener('click', async () => {
+      const email = document.getElementById('cloud-email')?.value || '';
+      const pass = document.getElementById('cloud-password')?.value || '';
+      this.setCloudMessage('Logowanie...', '');
+      const res = await cloud.signIn(email, pass);
+      if (!res.ok) {
+        this.setCloudMessage(res.error || 'Błąd logowania.', 'err');
+        return;
+      }
+      const pwEl = document.getElementById('cloud-password');
+      if (pwEl) pwEl.value = '';
+      this.setCloudMessage('Zalogowano! Synchronizuję postęp...', 'ok');
+      await this.syncWithCloud({ silent: false });
+      this.sound.playPowerup('turbo');
+    });
+    document.getElementById('btn-cloud-signup')?.addEventListener('click', async () => {
+      const email = document.getElementById('cloud-email')?.value || '';
+      const pass = document.getElementById('cloud-password')?.value || '';
+      this.setCloudMessage('Tworzenie konta...', '');
+      const res = await cloud.signUp(email, pass);
+      if (!res.ok) {
+        this.setCloudMessage(res.error || 'Błąd rejestracji.', 'err');
+        return;
+      }
+      if (res.needsConfirm) {
+        this.setCloudMessage(res.message || 'Sprawdź e-mail, aby potwierdzić konto.', 'ok');
+      } else {
+        const pwEl = document.getElementById('cloud-password');
+        if (pwEl) pwEl.value = '';
+        this.setCloudMessage('Konto utworzone i zalogowane! Zapisuję postęp...', 'ok');
+        await this.syncWithCloud({ silent: false });
+        this.sound.playPowerup('turbo');
+      }
+    });
+    document.getElementById('btn-cloud-sync')?.addEventListener('click', () => {
+      this.syncWithCloud({ silent: false });
+    });
+    document.getElementById('btn-cloud-logout')?.addEventListener('click', async () => {
+      await cloud.signOut();
+      this.setCloudMessage('Wylogowano. Gramy dalej w trybie lokalnym.', '');
+      this.renderCloudStatus();
+      this.refreshGlobalLeaderboard();
+    });
+    document.getElementById('btn-gc-leaderboard')?.addEventListener('click', () => {
+      gcShowLeaderboard().catch(() => {});
     });
 
     // Buttons
@@ -1628,6 +1796,9 @@ export class SmashyWarszawaGame {
       this.sound.playWantedUp();
       this.showBanner(`★ ${target} — ${cfg.label}!`, target >= 4 ? '#ff3b30' : '#ffd026');
       if (cfg.roadblocks) this.spawnRoadblock();
+      if (target >= 5) {
+        gcUnlockAchievement(GC_ACHIEVEMENTS.wanted5).catch(() => {});
+      }
     }
 
     const cfg = WANTED_THRESHOLDS[this.wantedStars - 1];
@@ -3859,7 +4030,12 @@ export class SmashyWarszawaGame {
 
     const cs = this.getCitySave();
     if (!cs.collapsedKeys.includes(dest.key)) cs.collapsedKeys.push(dest.key);
-    if (dest.isMainLandmark) cs.mainDestroyed = true;
+    if (dest.isMainLandmark) {
+      cs.mainDestroyed = true;
+      if (this.cityId === 'warszawa') {
+        gcUnlockAchievement(GC_ACHIEVEMENTS.pkinDestroyed).catch(() => {});
+      }
+    }
     this.persistSave();
 
     const wasOpen = this.exitOpen;
@@ -4843,6 +5019,9 @@ export class SmashyWarszawaGame {
             this.save.totalCoins -= v.cost;
             this.save.unlocked.push(v.id);
             this.toastedVehicles.add(v.id);
+            if (v.id === 'tank') {
+              gcUnlockAchievement(GC_ACHIEVEMENTS.tankOwned).catch(() => {});
+            }
           }
           this.selectedVehicleId = v.id;
           this.save.selectedVehicleId = v.id;
@@ -4934,6 +5113,23 @@ export class SmashyWarszawaGame {
     }
     this.recordLeaderboardEntry(Math.floor(this.score), this.cityId, this.runTime);
     this.persistSave();
+    // Submit score & achievements to Apple Game Center and Supabase Cloud
+    const vicScore = Math.floor(this.score);
+    if (vicScore > this.save.bestScore) this.save.bestScore = vicScore;
+    gcSubmitScore(this.save.bestScore).catch(() => {});
+    if (!nextId) {
+      gcUnlockAchievement(GC_ACHIEVEMENTS.allCitiesDone).catch(() => {});
+    }
+    if (cloud.isSignedIn()) {
+      cloud.submitScore({
+        nick: this.save.profile?.nick || 'Kierowca',
+        avatar: this.save.profile?.avatar || '🏎️',
+        cityId: this.cityId,
+        score: vicScore,
+        timeSec: this.runTime,
+      }).catch(() => {});
+      cloud.pushSave(this.save).catch(() => {});
+    }
 
     const st = this.getCityStats();
     document.getElementById('vic-title').textContent = nextId
@@ -4977,14 +5173,108 @@ export class SmashyWarszawaGame {
   openProfileModal() {
     this.sound.unlock();
     document.getElementById('profile-overlay')?.classList.remove('hidden');
+    this.renderCloudStatus();
     this.renderProfileModal();
+    this.refreshGlobalLeaderboard();
   }
 
   closeProfileModal() {
     document.getElementById('profile-overlay')?.classList.add('hidden');
   }
 
+  async refreshGlobalLeaderboard() {
+    this.cloudLbStatus = 'loading';
+    this.renderLeaderboardRows();
+    const res = await cloud.fetchLeaderboard(this.lbFilterCity || 'all', 15);
+    if (res.ok) {
+      this.cloudLbRows = res.rows;
+      this.cloudLbStatus = 'online';
+    } else {
+      this.cloudLbRows = null;
+      this.cloudLbStatus = 'offline';
+    }
+    this.renderLeaderboardRows();
+  }
+
+  renderLeaderboardRows() {
+    const lbl = document.getElementById('lb-section-lbl');
+    const lbList = document.getElementById('lb-list');
+    if (!lbList) return;
+    lbList.innerHTML = '';
+
+    const tabsWrap = document.getElementById('lb-tabs');
+    if (tabsWrap) {
+      tabsWrap.innerHTML = '';
+      const tabDefs = [{ id: 'all', label: 'Wszystkie' }, ...CITY_ORDER.map((cid) => ({ id: cid, label: CITY_CONFIGS[cid].label }))];
+      for (const td of tabDefs) {
+        const tb = document.createElement('button');
+        tb.type = 'button';
+        tb.className = `lb-tab${this.lbFilterCity === td.id ? ' active' : ''}`;
+        tb.textContent = td.label;
+        tb.addEventListener('click', () => {
+          this.lbFilterCity = td.id;
+          this.refreshGlobalLeaderboard();
+        });
+        tabsWrap.appendChild(tb);
+      }
+    }
+
+    const myUid = cloud.getUser()?.id || null;
+    const onlineRows = Array.isArray(this.cloudLbRows) ? this.cloudLbRows : [];
+    if (this.cloudLbStatus === 'loading') {
+      if (lbl) lbl.textContent = 'Ranking globalny — ładowanie...';
+      lbList.innerHTML = '<div class="lb-row"><span class="lb-rank">…</span><span>Pobieranie wyników z Supabase...</span><span></span><span></span></div>';
+      return;
+    }
+
+    if (this.cloudLbStatus === 'online' && onlineRows.length > 0) {
+      if (lbl) lbl.textContent = 'Ranking globalny online (Top 15)';
+      onlineRows.forEach((r, idx) => {
+        const isMe = !!(myUid && r.user_id === myUid);
+        const cityLbl = CITY_CONFIGS[r.city_id]?.label || String(r.city_id || '').toUpperCase();
+        const platIcon = r.platform === 'ios' ? '📱' : r.platform === 'pwa' ? '📲' : '🌐';
+        const row = document.createElement('div');
+        row.className = `lb-row${isMe ? ' me' : ''}`;
+        row.innerHTML = `
+          <span class="lb-rank">${idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}</span>
+          <span>${escapeHtml(r.avatar || '🏎️')} ${escapeHtml(r.nick || 'Kierowca')}<span class="lb-plat">${platIcon}</span></span>
+          <span class="lb-city">${escapeHtml(cityLbl)} • ${this.formatTime(r.time_sec || 0)}</span>
+          <span class="lb-score">${Number(r.score || 0).toLocaleString('pl-PL')} pkt</span>
+        `;
+        lbList.appendChild(row);
+      });
+      return;
+    }
+
+    // Fallback: local runs when offline or before anyone posts online
+    if (lbl) {
+      lbl.textContent = this.cloudLbStatus === 'online'
+        ? 'Ranking globalny (brak wyników online — lokalne Top 8)'
+        : 'Najlepsze przejazdy (offline — lokalne Top 8)';
+    }
+    const localAll = Array.isArray(this.save.leaderboard) ? this.save.leaderboard : [];
+    const rows = this.lbFilterCity && this.lbFilterCity !== 'all'
+      ? localAll.filter((r) => r.cityId === this.lbFilterCity)
+      : localAll;
+    if (rows.length === 0) {
+      lbList.innerHTML = '<div class="lb-row"><span class="lb-rank">—</span><span>Rozegraj rundę, aby dodać pierwszy wynik!</span><span></span><span></span></div>';
+    } else {
+      rows.forEach((r, idx) => {
+        const row = document.createElement('div');
+        row.className = 'lb-row me';
+        row.innerHTML = `
+          <span class="lb-rank">${idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}</span>
+          <span>${escapeHtml(r.avatar || '🏎️')} ${escapeHtml(r.nick || 'Kierowca')}</span>
+          <span class="lb-city">${escapeHtml(r.cityLabel || '')} • ${this.formatTime(r.timeSec || 0)}</span>
+          <span class="lb-score">${Number(r.score || 0).toLocaleString('pl-PL')} pkt</span>
+        `;
+        lbList.appendChild(row);
+      });
+    }
+  }
+
   renderProfileModal() {
+    this.renderCloudStatus();
     const inp = document.getElementById('profile-nick-input');
     if (inp) inp.value = this.save.profile?.nick || 'Kierowca';
 
@@ -5000,6 +5290,9 @@ export class SmashyWarszawaGame {
         b.addEventListener('click', () => {
           this.save.profile = { ...(this.save.profile || { nick: 'Kierowca' }), avatar: av };
           this.persistSave();
+          if (cloud.isSignedIn()) {
+            cloud.syncProfile(this.save.profile.nick, av).catch(() => {});
+          }
           this.applyCityBranding();
           this.renderProfileModal();
           this.sound.playCoin();
@@ -5018,31 +5311,12 @@ export class SmashyWarszawaGame {
         const cnt = cs?.collapsedKeys?.length || 0;
         const cell = document.createElement('div');
         cell.className = `cm-cell${done ? ' done' : ''}`;
-        cell.innerHTML = `<strong>${done ? '✓ ' : ''}${c.label}</strong><small>${done ? 'Ukończone!' : cnt > 0 ? `Zburzone: ${cnt}` : this.save.unlockedCities.includes(cid) ? 'W trakcie' : '🔒'}</small>`;
+        cell.innerHTML = `<strong>${done ? '✓ ' : ''}${escapeHtml(c.label)}</strong><small>${done ? 'Ukończone!' : cnt > 0 ? `Zburzone: ${cnt}` : this.save.unlockedCities.includes(cid) ? 'W trakcie' : '🔒'}</small>`;
         cmGrid.appendChild(cell);
       }
     }
 
-    const lbList = document.getElementById('lb-list');
-    if (lbList) {
-      lbList.innerHTML = '';
-      const rows = Array.isArray(this.save.leaderboard) ? this.save.leaderboard : [];
-      if (rows.length === 0) {
-        lbList.innerHTML = '<div class="lb-row"><span class="lb-rank">—</span><span>Rozegraj pierwszą rundę, żeby zapisać wynik!</span><span></span><span></span></div>';
-      } else {
-        rows.forEach((r, idx) => {
-          const row = document.createElement('div');
-          row.className = 'lb-row me';
-          row.innerHTML = `
-            <span class="lb-rank">${idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}</span>
-            <span>${r.avatar || '🏎️'} ${r.nick || 'Kierowca'}</span>
-            <span class="lb-city">${r.cityLabel || ''} • ${this.formatTime(r.timeSec || 0)}</span>
-            <span class="lb-score">${Number(r.score || 0).toLocaleString('pl-PL')} pkt</span>
-          `;
-          lbList.appendChild(row);
-        });
-      }
-    }
+    this.renderLeaderboardRows();
   }
 }
 

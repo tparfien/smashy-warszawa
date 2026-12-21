@@ -1419,6 +1419,119 @@
       line-height: 1.4;
       margin-bottom: 12px;
     }
+    .cloud-box {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 14px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    .cloud-status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .cloud-badge {
+      font-size: 11px;
+      font-weight: 900;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(250, 204, 21, 0.16);
+      border: 1px solid rgba(250, 204, 21, 0.4);
+      color: #fde68a;
+    }
+    .cloud-badge.online {
+      background: rgba(46, 204, 113, 0.18);
+      border-color: rgba(46, 204, 113, 0.5);
+      color: #86efac;
+    }
+    .cloud-inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    @media (max-width: 520px) {
+      .cloud-inputs { grid-template-columns: 1fr; }
+    }
+    .cloud-input {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 10px;
+      padding: 8px 10px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      outline: none;
+    }
+    .cloud-input:focus { border-color: #38bdf8; }
+    .cloud-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .cloud-btn {
+      appearance: none;
+      background: rgba(56, 189, 248, 0.2);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #e0f2fe;
+      border-radius: 10px;
+      padding: 6px 11px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .cloud-btn:hover { background: rgba(56, 189, 248, 0.34); }
+    .cloud-btn.primary {
+      background: linear-gradient(180deg, #ffd026, #f59e0b);
+      border-color: #fde68a;
+      color: #111827;
+    }
+    .cloud-btn.danger {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+    .cloud-msg {
+      margin-top: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #bae6fd;
+      min-height: 14px;
+    }
+    .cloud-msg.err { color: #fca5a5; }
+    .cloud-msg.ok { color: #86efac; }
+    .lb-tabs {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin: 6px 0 8px;
+    }
+    .lb-tab {
+      appearance: none;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #cbd5e1;
+      border-radius: 999px;
+      padding: 4px 7px;
+      font-size: 9.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .lb-tab.active {
+      background: rgba(255, 208, 38, 0.22);
+      border-color: var(--gold);
+      color: #ffe57a;
+    }
+    .lb-plat {
+      font-size: 9px;
+      opacity: 0.72;
+      margin-left: 4px;
+    }
     .campaign-mini-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -1758,18 +1871,38 @@
       </div>
       <div class="avatar-picker" id="avatar-picker"></div>
 
+      <div class="section-lbl">Konto w chmurze (Supabase — WWW + iPhone)</div>
+      <div class="cloud-box">
+        <div class="cloud-status-row">
+          <span class="cloud-badge" id="cloud-status-badge">🟡 Tryb lokalny</span>
+          <div class="cloud-actions">
+            <button type="button" class="cloud-btn hidden" id="btn-gc-leaderboard">🎮 Game Center</button>
+            <button type="button" class="cloud-btn hidden" id="btn-cloud-sync">↻ Synchronizuj</button>
+            <button type="button" class="cloud-btn danger hidden" id="btn-cloud-logout">Wyloguj</button>
+          </div>
+        </div>
+        <div id="cloud-auth-form">
+          <div class="cloud-inputs">
+            <input type="email" class="cloud-input" id="cloud-email" placeholder="Adres e-mail" autocomplete="email" />
+            <input type="password" class="cloud-input" id="cloud-password" placeholder="Hasło (min. 6 znaków)" autocomplete="current-password" />
+          </div>
+          <div class="cloud-actions">
+            <button type="button" class="cloud-btn primary" id="btn-cloud-login">ZALOGUJ</button>
+            <button type="button" class="cloud-btn" id="btn-cloud-signup">ZAŁÓŻ KONTO</button>
+          </div>
+        </div>
+        <div class="cloud-msg" id="cloud-msg">Zaloguj się, aby zapisywać postęp w chmurze i dodawać wyniki do rankingu globalnego.</div>
+      </div>
+
       <div class="section-lbl">Postęp kampanii (6 miast)</div>
       <div class="campaign-mini-grid" id="campaign-mini-grid"></div>
 
-      <div class="section-lbl">Najlepsze przejazdy (Top 8 lokalnie)</div>
+      <div class="section-lbl" id="lb-section-lbl">Ranking globalny (Top 15)</div>
+      <div class="lb-tabs" id="lb-tabs"></div>
       <div class="lb-list" id="lb-list"></div>
-
-      <div class="cloud-note">
-        <strong>Synchronizacja online i globalny ranking:</strong> obecnie wyniki zapisują się lokalnie na tym urządzeniu (przeglądarka / iPhone <code>UserDefaults</code>). Możemy podłączyć <strong>Supabase</strong> (logowanie + wspólny ranking WWW i iPhone) lub <strong>Apple Game Center</strong> (natywnie na iPhone).
-      </div>
     </div>
   </div>
 
-  <script type="module" src="./src/game.js?v=12"></script>
+  <script type="module" src="./src/game.js?v=13"></script>
 </body>
 </html>

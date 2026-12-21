@@ -109,3 +109,73 @@ export function initNativeShell({ onBackground, onResume } = {}) {
     else onResume?.();
   });
 }
+
+// =====================================================================
+// Apple Game Center bridge (native iOS Capacitor plugin `GameCenter`)
+// Graceful no-op on Web / PWA or before App Store Connect setup.
+// =====================================================================
+export const GC_LEADERBOARD_ID = 'pl.tparfien.smashywarszawa.best_score';
+export const GC_ACHIEVEMENTS = {
+  pkinDestroyed: 'pl.tparfien.smashywarszawa.pkin_destroyed',
+  tankOwned: 'pl.tparfien.smashywarszawa.tank_owned',
+  allCitiesDone: 'pl.tparfien.smashywarszawa.all_cities_done',
+  wanted5: 'pl.tparfien.smashywarszawa.wanted_5',
+};
+
+let gcAuthenticated = false;
+
+export function isGameCenterAvailable() {
+  return !!(isNativeIOS() && getPlugin('GameCenter'));
+}
+
+export async function gcAuthenticate() {
+  const GC = getPlugin('GameCenter');
+  if (!GC || !isNativeIOS()) return { authenticated: false };
+  try {
+    const res = await GC.authenticate();
+    gcAuthenticated = !!(res && res.authenticated);
+    return { authenticated: gcAuthenticated, displayName: res?.displayName || null };
+  } catch {
+    gcAuthenticated = false;
+    return { authenticated: false };
+  }
+}
+
+export async function gcSubmitScore(score, leaderboardId = GC_LEADERBOARD_ID) {
+  const GC = getPlugin('GameCenter');
+  if (!GC || !isNativeIOS() || !gcAuthenticated) return false;
+  const val = Math.max(0, Math.floor(Number(score) || 0));
+  if (val <= 0) return false;
+  try {
+    await GC.submitScore({ leaderboardId, score: val });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function gcShowLeaderboard(leaderboardId = GC_LEADERBOARD_ID) {
+  const GC = getPlugin('GameCenter');
+  if (!GC || !isNativeIOS()) return false;
+  try {
+    if (!gcAuthenticated) {
+      const auth = await gcAuthenticate();
+      if (!auth.authenticated) return false;
+    }
+    await GC.showLeaderboard({ leaderboardId });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function gcUnlockAchievement(achievementId, percent = 100) {
+  const GC = getPlugin('GameCenter');
+  if (!GC || !isNativeIOS() || !gcAuthenticated || !achievementId) return false;
+  try {
+    await GC.reportAchievement({ achievementId, percent: Math.min(100, Math.max(0, percent)) });
+    return true;
+  } catch {
+    return false;
+  }
+}
