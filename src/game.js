@@ -14,14 +14,14 @@ import {
   CITY_CONFIGS,
   CITY_ORDER,
   BYDGOSZCZ_RIVER,
-} from './constants.js?v=11';
-import { SoundEngine } from './audio.js?v=11';
+} from './constants.js?v=12';
+import { SoundEngine } from './audio.js?v=12';
 import {
   getKamienicaMaterial,
   getGlassTowerMaterial,
   getAsphaltMaterial,
   getPlazaTileMaterial,
-} from './textures.js?v=11';
+} from './textures.js?v=12';
 import {
   createPlayerVehicleMesh,
   createPoliceCarMesh,
@@ -33,17 +33,17 @@ import {
   createWarsawTramMesh,
   createPickupMesh,
   stdMat,
-} from './models.js?v=11';
-import { WarsawWorld } from './world.js?v=11';
-import { BydgoszczWorld } from './bydgoszcz.js?v=11';
-import { PolishCityWorld } from './cities_pl.js?v=11';
+} from './models.js?v=12';
+import { WarsawWorld } from './world.js?v=12';
+import { BydgoszczWorld } from './bydgoszcz.js?v=12';
+import { PolishCityWorld } from './cities_pl.js?v=12';
 import {
   haptic,
   getSafePixelRatio,
   initNativeShell,
   loadNativeSave,
   saveNativeValue,
-} from './native.js?v=11';
+} from './native.js?v=12';
 
 const SAVE_KEY = 'smashy_warszawa_save_v1';
 
@@ -212,6 +212,10 @@ export class SmashyWarszawaGame {
           cityId: CITY_CONFIGS[parsed.cityId] ? parsed.cityId : 'warszawa',
           touchMode: parsed.touchMode === 'pedals' ? 'pedals' : 'simple',
           upgrades: parsed.upgrades && typeof parsed.upgrades === 'object' ? parsed.upgrades : {},
+          profile: parsed.profile && typeof parsed.profile === 'object'
+            ? { nick: String(parsed.profile.nick || 'Kierowca').slice(0, 16), avatar: parsed.profile.avatar || '🏎️' }
+            : { nick: 'Kierowca', avatar: '🏎️' },
+          leaderboard: Array.isArray(parsed.leaderboard) ? parsed.leaderboard.slice(0, 8) : [],
         };
       }
     } catch {
@@ -228,6 +232,8 @@ export class SmashyWarszawaGame {
       cityId: 'warszawa',
       touchMode: 'simple',
       upgrades: {},
+      profile: { nick: 'Kierowca', avatar: '🏎️' },
+      leaderboard: [],
     };
   }
 
@@ -454,10 +460,20 @@ export class SmashyWarszawaGame {
     const titleEl = document.getElementById('game-title');
     if (titleEl) titleEl.innerHTML = `SMASHY <span>${c.label}</span>`;
     const badgeEl = document.getElementById('city-badge-text');
-    if (badgeEl) {
-      const diffTxt = c.difficulty ? ` • ${c.difficulty.label}` : '';
-      badgeEl.textContent = `${c.badge}${diffTxt}`;
-    }
+    if (badgeEl) badgeEl.textContent = c.badge;
+    const diffEl = document.getElementById('city-diff-chip');
+    if (diffEl) diffEl.textContent = c.difficulty ? `Poziom ${c.difficulty.level}/6` : 'Poziom 1/6';
+    const doneCount = CITY_ORDER.filter((id) => this.save.cities[id]?.completed).length;
+    const campEl = document.getElementById('menu-campaign-count');
+    if (campEl) campEl.textContent = `${doneCount}/${CITY_ORDER.length}`;
+    const bestEl = document.getElementById('menu-best');
+    if (bestEl) bestEl.textContent = Math.floor(this.save.bestScore || 0).toLocaleString('pl-PL');
+    const nickEl = document.getElementById('menu-nick');
+    if (nickEl) nickEl.textContent = this.save.profile?.nick || 'Kierowca';
+    const avEl = document.getElementById('menu-avatar');
+    if (avEl) avEl.textContent = this.save.profile?.avatar || '🏎️';
+    const garLbl = document.getElementById('garage-header-label');
+    if (garLbl) garLbl.textContent = `Kolekcja (${this.save.unlocked.length}/${VEHICLES.length}) • Nowe auta kupujesz w Salonie na mapie`;
     const subEl = document.getElementById('city-subtitle');
     if (subEl) subEl.textContent = c.subtitle;
     const mmLabel = document.getElementById('minimap-city-label');
@@ -467,11 +483,13 @@ export class SmashyWarszawaGame {
     document.querySelectorAll('[data-city]').forEach((btn) => {
       const cid = btn.dataset.city;
       const locked = !this.save.freeMode && !this.save.unlockedCities.includes(cid);
+      const done = !!this.save.cities[cid]?.completed;
       btn.classList.toggle('active', cid === this.cityId);
       btn.classList.toggle('locked', locked);
-      const base = btn.dataset.baseLabel || btn.textContent.replace(/^🔒\s*/, '');
+      btn.classList.toggle('done', done && cid !== this.cityId);
+      const base = btn.dataset.baseLabel || btn.textContent.replace(/^[🔒✓]\s*/, '');
       btn.dataset.baseLabel = base;
-      btn.textContent = locked ? `🔒 ${base}` : base;
+      btn.textContent = done ? `✓ ${base}` : locked ? `🔒 ${base}` : base;
     });
     const freeBtn = document.getElementById('btn-freemode');
     if (freeBtn) {
@@ -975,6 +993,7 @@ export class SmashyWarszawaGame {
     const isNewBest = finalScore > this.save.bestScore;
     if (isNewBest) this.save.bestScore = finalScore;
     this.save.totalCoins += totalEarned;
+    this.recordLeaderboardEntry(finalScore, this.cityId, this.runTime);
     this.persistSave();
 
     document.getElementById('go-title').textContent = reason;
@@ -1193,6 +1212,22 @@ export class SmashyWarszawaGame {
       }
     });
     document.getElementById('btn-vic-menu')?.addEventListener('click', () => this.openGarage());
+    // Player Profile & Local Ranking modal bindings
+    document.getElementById('btn-open-profile')?.addEventListener('click', () => this.openProfileModal());
+    document.getElementById('btn-open-ranking')?.addEventListener('click', () => this.openProfileModal());
+    document.getElementById('btn-close-profile')?.addEventListener('click', () => this.closeProfileModal());
+    document.getElementById('profile-overlay')?.addEventListener('click', (ev) => {
+      if (ev.target?.id === 'profile-overlay') this.closeProfileModal();
+    });
+    document.getElementById('btn-save-profile')?.addEventListener('click', () => {
+      const inp = document.getElementById('profile-nick-input');
+      const val = (inp?.value || '').trim().slice(0, 16) || 'Kierowca';
+      this.save.profile = { ...(this.save.profile || { avatar: '🏎️' }), nick: val };
+      this.persistSave();
+      this.applyCityBranding();
+      this.renderProfileModal();
+      this.sound.playCoin();
+    });
 
     // Buttons
     document.getElementById('btn-play').addEventListener('click', () => this.startGame());
@@ -4897,6 +4932,7 @@ export class SmashyWarszawaGame {
         };
       }
     }
+    this.recordLeaderboardEntry(Math.floor(this.score), this.cityId, this.runTime);
     this.persistSave();
 
     const st = this.getCityStats();
@@ -4921,6 +4957,92 @@ export class SmashyWarszawaGame {
     this.updateOverlays();
     this.renderGarageUI();
     this.applyCityBranding();
+  }
+
+  recordLeaderboardEntry(score, cityId, timeSec) {
+    if (!score || score < 50) return;
+    if (!Array.isArray(this.save.leaderboard)) this.save.leaderboard = [];
+    this.save.leaderboard.push({
+      nick: this.save.profile?.nick || 'Kierowca',
+      avatar: this.save.profile?.avatar || '🏎️',
+      score: Math.floor(score),
+      cityId,
+      cityLabel: CITY_CONFIGS[cityId]?.label || cityId.toUpperCase(),
+      timeSec: Math.round(timeSec || 0),
+    });
+    this.save.leaderboard.sort((a, b) => b.score - a.score);
+    this.save.leaderboard = this.save.leaderboard.slice(0, 8);
+  }
+
+  openProfileModal() {
+    this.sound.unlock();
+    document.getElementById('profile-overlay')?.classList.remove('hidden');
+    this.renderProfileModal();
+  }
+
+  closeProfileModal() {
+    document.getElementById('profile-overlay')?.classList.add('hidden');
+  }
+
+  renderProfileModal() {
+    const inp = document.getElementById('profile-nick-input');
+    if (inp) inp.value = this.save.profile?.nick || 'Kierowca';
+
+    const avPicker = document.getElementById('avatar-picker');
+    if (avPicker) {
+      avPicker.innerHTML = '';
+      const avatars = ['🏎️', '🚕', '🚓', '🚚', '✈️', '👑'];
+      for (const av of avatars) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `av-btn${this.save.profile?.avatar === av ? ' active' : ''}`;
+        b.textContent = av;
+        b.addEventListener('click', () => {
+          this.save.profile = { ...(this.save.profile || { nick: 'Kierowca' }), avatar: av };
+          this.persistSave();
+          this.applyCityBranding();
+          this.renderProfileModal();
+          this.sound.playCoin();
+        });
+        avPicker.appendChild(b);
+      }
+    }
+
+    const cmGrid = document.getElementById('campaign-mini-grid');
+    if (cmGrid) {
+      cmGrid.innerHTML = '';
+      for (const cid of CITY_ORDER) {
+        const c = CITY_CONFIGS[cid];
+        const cs = this.save.cities[cid];
+        const done = !!cs?.completed;
+        const cnt = cs?.collapsedKeys?.length || 0;
+        const cell = document.createElement('div');
+        cell.className = `cm-cell${done ? ' done' : ''}`;
+        cell.innerHTML = `<strong>${done ? '✓ ' : ''}${c.label}</strong><small>${done ? 'Ukończone!' : cnt > 0 ? `Zburzone: ${cnt}` : this.save.unlockedCities.includes(cid) ? 'W trakcie' : '🔒'}</small>`;
+        cmGrid.appendChild(cell);
+      }
+    }
+
+    const lbList = document.getElementById('lb-list');
+    if (lbList) {
+      lbList.innerHTML = '';
+      const rows = Array.isArray(this.save.leaderboard) ? this.save.leaderboard : [];
+      if (rows.length === 0) {
+        lbList.innerHTML = '<div class="lb-row"><span class="lb-rank">—</span><span>Rozegraj pierwszą rundę, żeby zapisać wynik!</span><span></span><span></span></div>';
+      } else {
+        rows.forEach((r, idx) => {
+          const row = document.createElement('div');
+          row.className = 'lb-row me';
+          row.innerHTML = `
+            <span class="lb-rank">${idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}</span>
+            <span>${r.avatar || '🏎️'} ${r.nick || 'Kierowca'}</span>
+            <span class="lb-city">${r.cityLabel || ''} • ${this.formatTime(r.timeSec || 0)}</span>
+            <span class="lb-score">${Number(r.score || 0).toLocaleString('pl-PL')} pkt</span>
+          `;
+          lbList.appendChild(row);
+        });
+      }
+    }
   }
 }
 

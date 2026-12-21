@@ -6,8 +6,8 @@ import {
   BYDGOSZCZ_ROUNDABOUTS,
   BYDGOSZCZ_RIVER,
   COLORS,
-} from './constants.js?v=11';
-import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=11';
+} from './constants.js?v=12';
+import { addBox, stdMat, createSignTexture, createPropMesh } from './models.js?v=12';
 import {
   getKamienicaMaterial,
   getGlassTowerMaterial,
@@ -16,7 +16,7 @@ import {
   getPlazaTileMaterial,
   getAsphaltMaterial,
   getWaterMaterial,
-} from './textures.js?v=11';
+} from './textures.js?v=12';
 
 export class BydgoszczWorld {
   constructor(scene) {
